@@ -1955,7 +1955,7 @@ export default function App() {
                       )}
                       <div className="field">
                         <span className="field-label">Variation {e.blob ? e.blob.seed : e.form.seed}</span>
-                        <button type="button" className="btn" onClick={() => (e.blob ? set({ blob: { ...e.blob, seed: e.blob.seed + 1 } }) : form({ seed: e.form.seed + 1 }))}>
+                        <button type="button" className="btn" title="Gives this shape a different outline; nothing is added" onClick={() => (e.blob ? set({ blob: { ...e.blob, seed: e.blob.seed + 1 } }) : form({ seed: e.form.seed + 1 }))}>
                           Reshape
                         </button>
                       </div>
