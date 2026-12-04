@@ -86,8 +86,10 @@ interface TextLayer {
   align: Align
   /** Clay runs the type through the engine; plain sets the font as it is. */
   style: 'clay' | 'plain'
-  /** Leading for plain type only; clay type is fixed. */
+  /** Leading for plain type. */
   lineHeight: number
+  /** Leading for clay type; unset is the brand's 95%. Kept apart from plain leading so switching style keeps each. */
+  clayLeading?: number
   fill: string
   /** Top-left of the text box on a fixed board, in board pixels; null places it by its alignment, centred top to bottom. */
   x: number | null
@@ -237,11 +239,11 @@ function render(ts: TypeSetter, type: Type, layers: TextLayer[], grid: Grid, par
   const shown = board.w ? layers : layers.slice(0, 1)
   const fr = frameAt(motion, (phase * cycles) % 1, params, rest)
   const set = shown.map((layer) => {
-    const setting = layer.style === 'plain' ? { tracking: PLAIN_TYPE.tracking, lineHeight: layer.lineHeight } : BRAND_TYPE
+    const setting = layer.style === 'plain' ? { tracking: PLAIN_TYPE.tracking, lineHeight: layer.lineHeight } : { ...BRAND_TYPE, lineHeight: layer.clayLeading ?? BRAND_TYPE.lineHeight }
     const width = layer.box && board.w ? layer.box / (layer.fontSize / EM) : undefined
     const layout = ts.layout({ text: layer.text, align: layer.align, textCase: 'none', width, ...setting })
     if (layer.style === 'plain') return { layer, layout, loops: layout.source, nodes: layout.source.reduce((n, l) => n + l.segs.length, 0), ms: 0 }
-    const key = motion === 'off' ? JSON.stringify([layer.text, layer.align, params, width]) : ''
+    const key = motion === 'off' ? JSON.stringify([layer.text, layer.align, params, width, layer.clayLeading]) : ''
     let res = key ? shapes.get(key) : undefined
     if (!res) {
       res = organic(layout.pieces, layout.source, fr.params, fr.mod(layout.box))
@@ -924,7 +926,7 @@ export default function App() {
           id: editLayer.id,
           text: editLayer.text,
           fontSize: editLayer.fontSize,
-          lineHeight: editLayer.style === 'plain' ? editLayer.lineHeight : BRAND_TYPE.lineHeight,
+          lineHeight: editLayer.style === 'plain' ? editLayer.lineHeight : (editLayer.clayLeading ?? BRAND_TYPE.lineHeight),
           tracking: editLayer.style === 'plain' ? PLAIN_TYPE.tracking : BRAND_TYPE.tracking,
           align: editLayer.align,
           wrap: !!editLayer.box,
@@ -1576,6 +1578,19 @@ export default function App() {
               ]}
             />
           </div>
+          {layer.style === 'clay' && (
+            <Slider
+              label="Line height"
+              hint="Tighter lines let the clay of one line merge into the next; looser keeps them apart"
+              value={layer.clayLeading ?? BRAND_TYPE.lineHeight}
+              min={0.6}
+              max={1.3}
+              step={0.01}
+              reset={BRAND_TYPE.lineHeight}
+              format={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) => setL('clayLeading', Math.abs(v - BRAND_TYPE.lineHeight) < 0.001 ? undefined : v)}
+            />
+          )}
           {layer.style === 'plain' && (
             <Slider label="Line height" hint="Open it up for longer text" value={layer.lineHeight} min={0.8} max={1.2} step={0.05} reset={PLAIN_TYPE.lineHeight} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setL('lineHeight', v)} />
           )}
