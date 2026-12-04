@@ -1,4 +1,4 @@
-import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { Chevron, ResetIcon } from './icons'
 
 /** Which card is open in a side panel. Opening one closes the others, so a panel scans as a short list of headings. */
@@ -74,16 +74,53 @@ interface SliderProps {
   step?: number
   reset?: number
   format?: (v: number) => string
+  /** Lets the value be typed, up to `max`, past the slider's own range. */
+  entry?: { max: number; unit?: string }
   onChange: (v: number) => void
 }
 
-export function Slider({ label, hint, note, value, min = 0, max = 1, step = 0.01, reset, format, onChange }: SliderProps) {
-  const fill = ((value - min) / (max - min)) * 100
+/** The value as a field you can type in, rounded to the step and kept between the slider's minimum and `max`. */
+function Entry({ value, min, max, step, unit, onChange }: { value: number; min: number; max: number; step: number; unit?: string; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null)
+  const commit = () => {
+    const n = Number(text?.replace(',', '.'))
+    if (text !== null && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, Math.round(n / step) * step)))
+    setText(null)
+  }
+  return (
+    <span className="slider-entry">
+      <input
+        inputMode="decimal"
+        aria-label="Value"
+        value={text ?? String(value)}
+        size={Math.max(2, (text ?? String(value)).length)}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            setText(null)
+            e.currentTarget.blur()
+          }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault()
+            onChange(Math.min(max, Math.max(min, value + (e.key === 'ArrowUp' ? step : -step) * (e.shiftKey ? 10 : 1))))
+          }
+        }}
+      />
+      {unit && <span>{unit}</span>}
+    </span>
+  )
+}
+
+export function Slider({ label, hint, note, value, min = 0, max = 1, step = 0.01, reset, format, entry, onChange }: SliderProps) {
+  const fill = Math.min(100, ((value - min) / (max - min)) * 100)
   return (
     <label className="slider" title={hint}>
       <span className="slider-row">
         <span className="slider-label">{label}</span>
-        <output className="slider-value">{format ? format(value) : Math.round(value * 100)}</output>
+        {entry ? <Entry value={value} min={min} max={entry.max} step={step} unit={entry.unit} onChange={onChange} /> : <output className="slider-value">{format ? format(value) : Math.round(value * 100)}</output>}
       </span>
       <input
         type="range"

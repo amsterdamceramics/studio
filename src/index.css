@@ -372,6 +372,32 @@ button {
 .slider-value {
   color: var(--muted);
 }
+.slider-entry {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  color: var(--muted);
+}
+.slider-entry input {
+  width: auto;
+  min-width: 0;
+  padding: 1px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.slider-entry input:hover {
+  border-color: var(--line);
+}
+.slider-entry input:focus {
+  border-color: var(--line-strong);
+  background: var(--raised);
+  outline: none;
+}
 .slider-hint {
   margin-top: -2px;
   font-size: 12px;

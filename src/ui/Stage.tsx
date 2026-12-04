@@ -61,6 +61,8 @@ interface Props {
   onSelectMany?: (ids: number[]) => void
   /** Side and corner handles: a new box width (steps of 8 px) the text wraps to, and the place that keeps the other side still. */
   onResize: (id: number, width: number, x: number, y: number) => void
+  /** Corner handles: a new type size (steps of 8 px), and the place that keeps the opposite corner still. */
+  onScale: (id: number, fontSize: number, x: number, y: number) => void
   /** Dragging just outside a corner turns the text, in whole degrees; shift snaps to 15°. */
   onRotate: (id: number, deg: number) => void
   /** The shape's outline in board pixels, when there is one: what a click on the board picks, and the outline drawn when picked. */
@@ -105,7 +107,7 @@ function snapTo(edges: number[], lines: number[], reach: number) {
 }
 
 /** The artboard: live vector paths over the photo. Selection, grid and safe area are drawn here only and never export. */
-export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, glow, view, boxes, selected, editable, onSelect, onClear, onMove, onSelectMany, shape, extras = [], editing, onEdit, onEditText, onEditDone, hasPhoto, picked, onPick, onResize, onRotate, snaps, grid, safe }: Props) {
+export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, glow, view, boxes, selected, editable, onSelect, onClear, onMove, onSelectMany, shape, extras = [], editing, onEdit, onEditText, onEditDone, hasPhoto, picked, onPick, onResize, onScale, onRotate, snaps, grid, safe }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
@@ -255,8 +257,8 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
     const r = svg.current!.getBoundingClientRect()
     return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom }
   }
-  const handle = useRef<{ kind: 'scale' | 'turn'; box: Box; corner: number; start: { x: number; y: number } } | null>(null)
-  const grab = (e: PointerEvent<SVGElement>, kind: 'scale' | 'turn', box: Box, corner: number) => {
+  const handle = useRef<{ kind: 'scale' | 'grow' | 'turn'; box: Box; corner: number; start: { x: number; y: number } } | null>(null)
+  const grab = (e: PointerEvent<SVGElement>, kind: 'scale' | 'grow' | 'turn', box: Box, corner: number) => {
     e.stopPropagation()
     e.currentTarget.setPointerCapture(e.pointerId)
     handle.current = { kind, box, corner, start: pointAt(e) }
@@ -277,9 +279,27 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
       onRotate(b.id, deg)
       return
     }
-    // Width, as in Figma: the dragged side follows the pointer along the box's own (turned) width, the other side stays put.
-    // The text then wraps to the new width; its size is left to the Size slider.
     const a = ((b.rotate ?? 0) * Math.PI) / 180
+    if (h.kind === 'grow' && b.fontSize) {
+      // Scale, as with Figma's scale tool: the opposite corner stays put and the type grows or shrinks along the diagonal.
+      const sx = h.corner === 1 || h.corner === 2 ? 1 : -1
+      const sy = h.corner >= 2 ? 1 : -1
+      const lx = (p.x - cx) * Math.cos(a) + (p.y - cy) * Math.sin(a)
+      const ly = -(p.x - cx) * Math.sin(a) + (p.y - cy) * Math.cos(a)
+      const dx = sx * b.w
+      const dy = sy * b.h
+      const s = ((lx + dx / 2) * dx + (ly + dy / 2) * dy) / (dx * dx + dy * dy)
+      const size = Math.max(8, Math.round((b.fontSize * s) / 8) * 8)
+      const r = size / b.fontSize
+      const ox = -dx / 2 + (dx * r) / 2
+      const oy = -dy / 2 + (dy * r) / 2
+      const ncx = cx + ox * Math.cos(a) - oy * Math.sin(a)
+      const ncy = cy + ox * Math.sin(a) + oy * Math.cos(a)
+      onScale(b.id, size, Math.round(ncx - (b.w * r) / 2), Math.round(ncy - (b.h * r) / 2))
+      return
+    }
+    // Width, as in Figma: the dragged side follows the pointer along the box's own (turned) width, the other side stays put.
+    // The text then wraps to the new width; the corners scale it instead.
     const local = (p.x - cx) * Math.cos(a) + (p.y - cy) * Math.sin(a)
     const right = h.corner === 1 || h.corner === 2 || h.corner === 4
     const width = Math.max(32, Math.round((right ? local + b.w / 2 : b.w / 2 - local) / 8) * 8)
@@ -471,15 +491,15 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
                     fill="#fff"
                     stroke={PICK}
                     strokeWidth={px * 1.5}
-                    style={{ cursor: 'ew-resize' }}
-                    onPointerDown={(e) => grab(e, 'scale', only, i)}
+                    style={{ cursor: i % 2 ? 'nesw-resize' : 'nwse-resize' }}
+                    onPointerDown={(e) => grab(e, 'grow', only, i)}
                     onPointerMove={pull}
                     onPointerUp={release}
                     onPointerCancel={release}
                   />
                 </g>
               ))}
-              {/* Side handles: drag either side to set the box width. */}
+              {/* Side handles: drag either side to set the box width; the corners scale the type. */}
               {[
                 [only.x + only.w, 4],
                 [only.x, 5],

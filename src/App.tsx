@@ -1758,7 +1758,7 @@ export default function App() {
               <Slider label="Angle" hint="Turns around the text's centre" value={layer.rotate ?? 0} min={-180} max={180} step={1} reset={0} format={(v) => `${v}°`} onChange={(v) => setL('rotate', v)} />
             </>
           )}
-          <Slider label="Size" hint="In steps of 8 px" value={layer.fontSize} min={8} max={600} step={8} reset={160} format={(v) => `${v} px`} onChange={(v) => setL('fontSize', v)} />
+          <Slider label="Size" hint="In steps of 8 px. Type a size, or drag a corner on the board, to go past the slider" value={layer.fontSize} min={8} max={600} step={8} reset={160} format={(v) => `${v} px`} entry={{ max: 4000, unit: 'px' }} onChange={(v) => setL('fontSize', v)} />
           <div className="field">
             <span className="field-label">Colour</span>
             <Swatches value={layer.fill} onChange={(v) => setL('fill', v)} label="Type colour" />
@@ -2269,6 +2269,7 @@ export default function App() {
               if (ids.length) setLeftOpen('Text')
             }}
             onResize={(id, box, x, y) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, box, x, y } : l)))}
+            onScale={(id, fontSize, x, y) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, fontSize, box: l.box ? Math.max(32, Math.round((l.box * fontSize) / l.fontSize / 8) * 8) : undefined, x, y } : l)))}
             onRotate={(id, rotate) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, rotate } : l)))}
             snaps={snaps}
             grid={guides.grid ? lines : null}
