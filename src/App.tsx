@@ -858,7 +858,9 @@ export default function App() {
   }
   // The open sketch has changes until they are written back to it.
   const current = sketches.find((x) => x.id === openSketch) ?? null
-  const changed = !!current && (!same(designOf(), current.design) || (current.media !== undefined && current.media !== mediaKey(photo?.file)))
+  // A sketch from before photos were kept is measured against the photo that was on the board when it was opened.
+  const [openedWith, setOpenedWith] = useState<string | null>(null)
+  const changed = !!current && (!same(designOf(), current.design) || (current.media === undefined ? openedWith : current.media) !== mediaKey(photo?.file))
   /** Stores the board's photo or video against a sketch, or clears it when the board has none. */
   const keepMedia = (id: string) => {
     const job = photo?.file ? putMedia(id, { file: photo.file, trim: photo.video ? trim : undefined }) : dropMedia(id)
@@ -890,6 +892,7 @@ export default function App() {
       if (next?.video) setPlaying(true)
     }
     apply({ ...snap, ...x.design, photo: next, trim: nextTrim })
+    setOpenedWith(mediaKey(next?.file))
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && x.design.type?.board === 'story' }))
     setOpenSketch(x.id)
@@ -1894,9 +1897,9 @@ export default function App() {
         <section className="sketches" aria-label="Sketches">
           <div className="sketches-bar">
             <h2>Sketches</h2>
-            {changed && current ? (
+            {current ? (
               <>
-                <button type="button" className="btn primary" onClick={updateSketch} title={`Write these changes into ${current.name} (⌘S)`}>
+                <button type="button" className={`btn ${changed ? 'primary' : ''}`} onClick={updateSketch} disabled={!changed} title={changed ? `Write these changes into ${current.name} (⌘S)` : `${current.name} has no changes`}>
                   Update {current.name}
                 </button>
                 <button type="button" className="btn" onClick={saveSketch} title={`Keep ${current.name} as it was and save this as a new sketch (⇧⌘S)`}>
