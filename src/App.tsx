@@ -1135,7 +1135,7 @@ export default function App() {
   )
   const shown = fixed.w ? [...layers].reverse() : layers.slice(0, 1)
   const layersCard = (
-    <Section title="Layers" shown={layersOpen} onToggle={setLayersOpen} summary={`${fixed.w ? layers.length : 1} ${fixed.w && layers.length !== 1 ? 'texts' : 'text'}${photo ? ', photo' : hasShape ? ', shape' : ''}}`}>
+    <Section title="Layers" shown={layersOpen} onToggle={setLayersOpen} summary={`${fixed.w ? layers.length : 1} ${fixed.w && layers.length !== 1 ? 'texts' : 'text'}${photo ? ', photo' : hasShape ? ', shape' : ''}`}>
       <div className="layers" role="listbox" aria-multiselectable="true" aria-label="Layers" title="Shift or ⌘ click to select more than one text">
         {shown.filter((l) => !isBehind(l)).map(textRow)}
         {photo ? layerRow('image', photo.video ? 'Video' : 'Photo', LAYOUTS.find((l) => l.id === crop)?.label ?? '') : hasShape && layerRow('shape', 'Shape', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
