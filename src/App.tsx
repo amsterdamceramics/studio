@@ -103,6 +103,15 @@ interface TextLayer {
 }
 
 /** A column and row grid like Figma's stretch layout grids, in board pixels. */
+/** A flat-colour shape layered under the main shape and the type. */
+interface ExtraShape {
+  id: number
+  form: WindowShape
+  fill: string
+  /** 0..1, unset is solid; mixed with the ground as one flat colour. */
+  opacity?: number
+}
+
 interface Grid {
   columns: number
   side: number
@@ -431,6 +440,8 @@ export default function App() {
   const [shapeOpacity, setShapeOpacity] = useState(1)
   // Edge glow, 0..1: the shape's colour is solid at its outline and fades to clear inward. 0 is a flat fill.
   const [shapeGlow, setShapeGlow] = useState(0)
+  // More shapes: flat colours under the main shape, each with its own form.
+  const [extras, setExtras] = useState<ExtraShape[]>([])
   const [photoOpacity, setPhotoOpacity] = useState(1)
   const [blob, setBlob] = useState<BlobShape>({ seed: 1, size: 0.9 })
   const [shapeMotion, setShapeMotion] = useState<Motion | 'follow'>('follow')
@@ -562,7 +573,7 @@ export default function App() {
 
   // Undo. Everything that makes up the artwork is gathered into one snapshot; a change is committed
   // to history once it has settled for a moment, so dragging a slider is one step, not hundreds.
-  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeOpacity: solid(shapeOpacity), shapeGlow: shapeGlow || undefined, photoOpacity: solid(photoOpacity), shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
+  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeOpacity: solid(shapeOpacity), shapeGlow: shapeGlow || undefined, extras: extras.length ? extras : undefined, photoOpacity: solid(photoOpacity), shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
   type Snap = typeof snap
   const sameAs = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => a[k] === b[k])
   const history = useRef<{ committed: Snap; undo: Snap[]; redo: Snap[] } | null>(null)
@@ -614,6 +625,7 @@ export default function App() {
     setShapeFill(to.shapeFill)
     setShapeOpacity(to.shapeOpacity ?? 1)
     setShapeGlow(to.shapeGlow ?? 0)
+    setExtras(to.extras ?? [])
     setPhotoOpacity(to.photoOpacity ?? 1)
     setShapeMotion(to.shapeMotion)
     setShapeSpeed(to.shapeSpeed)
@@ -641,7 +653,7 @@ export default function App() {
   }
   const useSaved = (t: SavedTemplate<Design>) => {
     // Older files may miss settings added since; those keep what is on the board now.
-    apply({ ...snap, shapeOpacity: undefined, shapeGlow: undefined, photoOpacity: undefined, ...t.design, photo, trim })
+    apply({ ...snap, shapeOpacity: undefined, shapeGlow: undefined, extras: undefined, photoOpacity: undefined, ...t.design, photo, trim })
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && t.design.type?.board === 'story' }))
   }
@@ -820,15 +832,30 @@ export default function App() {
     },
     [glowing, cropFor, shapeFill, shapeGlow, shapeOpacity],
   )
+  // The extra shapes' outlines per frame, remembered like the window's.
+  const extraCache = useRef(new WeakMap<Output, Map<ExtraShape, BezierLoop[]>>())
+  const underFor = useCallback(
+    (o: Output): FlatShape[] => {
+      if (!extras.length) return []
+      let m = extraCache.current.get(o)
+      if (!m) extraCache.current.set(o, (m = new Map()))
+      return extras.map((e) => {
+        let loops = m!.get(e)
+        if (!loops) m!.set(e, (loops = clayWindow(o.frame, e.form, (o.phase * shapeCycles) % 1)))
+        return { loops, fill: (e.opacity ?? 1) < 1 ? mix(e.fill, background, e.opacity!) : e.fill }
+      })
+    },
+    [extras, shapeCycles, background],
+  )
   const backdropFor = useCallback(
     (o: Output, density: number, bare = false) => {
       // No photo and no shape: the board is just its ground, which needs no backdrop.
-      if (!photo && crop !== 'blob' && crop !== 'window') return null
+      if (!photo && crop !== 'blob' && crop !== 'window' && !extras.length) return null
       const w = Math.round(o.frame.w * o.frame.scale)
       const h = Math.round(o.frame.h * o.frame.scale)
       const shape = bare ? null : cropFor(o)
       const to = RAMPS.find((r) => r.id === swapTo) ?? RAMPS[0]
-      const paint = glowing
+      const paint = glowing || (!photo && !shape)
         ? null
         : !photo
         ? (ctx: CanvasRenderingContext2D, cw: number, ch: number) => {
@@ -844,9 +871,9 @@ export default function App() {
         : treated
           ? coverPainter(treated, place)
           : null
-      return composeBackdrop(w * density, h * density, w, background, paint, { clip: shape ? pathData(shape, o.frame) : undefined, bare, opacity: photo ? photoOpacity : 1 })
+      return composeBackdrop(w * density, h * density, w, background, paint, { clip: shape ? pathData(shape, o.frame) : undefined, bare, opacity: photo ? photoOpacity : 1, under: underFor(o).map((u) => ({ d: pathData(u.loops, o.frame), fill: u.fill })) })
     },
-    [glowing, photoOpacity, photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeSeen],
+    [underFor, extras.length, glowing, photoOpacity, photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeSeen],
   )
   const backdrop = useMemo(() => (out ? backdropFor(out, 1) : null), [out, backdropFor])
   const typeHide = useMemo(() => {
@@ -950,7 +977,7 @@ export default function App() {
       photo?.video?.pause()
       if (next?.video) setPlaying(true)
     }
-    apply({ ...snap, shapeOpacity: undefined, shapeGlow: undefined, photoOpacity: undefined, ...x.design, photo: next, trim: nextTrim })
+    apply({ ...snap, shapeOpacity: undefined, shapeGlow: undefined, extras: undefined, photoOpacity: undefined, ...x.design, photo: next, trim: nextTrim })
     setOpenedWith(mediaKey(next?.file))
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && x.design.type?.board === 'story' }))
@@ -1050,14 +1077,14 @@ export default function App() {
       const picture = kind === 'png' || !photo ? null : backdropFor(o, 2, true)
       const jpeg = picture ? await canvasBlob(picture, 'image/jpeg', 0.92) : null
       const image = jpeg && (kind === 'svg' || kind === 'copy') ? { href: await dataUrl(jpeg), clip: shape, opacity: photoOpacity } : undefined
-      if (kind === 'svg') download(`${name}.svg`, svgBlob(textOf(o), o.frame, bg, image, hide, flat))
+      if (kind === 'svg') download(`${name}.svg`, svgBlob(textOf(o), o.frame, bg, image, hide, flat, underFor(o)))
       if (kind === 'pdf') {
         const page = jpeg && picture ? { jpeg: new Uint8Array(await jpeg.arrayBuffer()), width: picture.width, height: picture.height, clip: shape, opacity: photoOpacity } : undefined
-        download(`${name}.pdf`, pdfBlob(textOf(o), o.frame, bg, page, hide, flat))
+        download(`${name}.pdf`, pdfBlob(textOf(o), o.frame, bg, page, hide, flat, underFor(o)))
       }
       if (kind === 'png') download(`${name}.png`, await pngBlob(textOf(o), o.frame, bg, 2, backdropFor(o, 2), hide, glowFor(o)))
       if (kind === 'copy') {
-        await navigator.clipboard.writeText(svgDocument(textOf(o), o.frame, bg, image, hide, flat))
+        await navigator.clipboard.writeText(svgDocument(textOf(o), o.frame, bg, image, hide, flat, underFor(o)))
         flash('SVG copied')
         return
       }
@@ -1573,6 +1600,7 @@ export default function App() {
                       setShapeMotion('follow')
                       setShapeSpeed(1)
                       setShapeGlow(0)
+                      setExtras([])
                     }}
                   />
                 }
@@ -1606,7 +1634,7 @@ export default function App() {
                       ))}
                     </select>
                     <p className="motion-hint">{WINDOW_STYLES.find((w) => w.id === windowShape.style)?.hint}</p>
-                    <Slider label="Roundness" hint="From lively tips and droplets to a few smooth pebbles" value={windowShape.round} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, round: v })} />
+                    <Slider label={windowShape.style === 'clouds' ? 'Puff size' : 'Roundness'} hint={windowShape.style === 'clouds' ? 'Many small scallops or a few big puffs' : 'From lively tips and droplets to a few smooth pebbles'} value={windowShape.round} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, round: v })} />
                     {windowShape.style === 'islands' && (
                       <Slider label="Spread" hint="1 scatters the islands over the board; lower gathers them into one group that drifts around together" value={windowShape.spread ?? 1} reset={1} onChange={(v) => setWindowShape({ ...windowShape, spread: v })} />
                     )}
@@ -1687,6 +1715,50 @@ export default function App() {
                   </>
                 )}
                 {crop === 'letters' && <p className="motion-hint">The photo shows through the type. Use big, heavy type so it reads.</p>}
+                              <div className="field-label">More shapes</div>
+                {extras.map((e, n) => {
+                  const set = (next: Partial<ExtraShape>) => setExtras((all) => all.map((x) => (x.id === e.id ? { ...x, ...next } : x)))
+                  const form = (next: Partial<WindowShape>) => set({ form: { ...e.form, ...next } })
+                  return (
+                    <div key={e.id} className="extra-shape">
+                      <span className="field-label with-action">
+                        Shape {n + 2}
+                        <button type="button" className="link" onClick={() => setExtras((all) => all.filter((x) => x.id !== e.id))}>
+                          Remove
+                        </button>
+                      </span>
+                      <select className="select" aria-label={`Shape ${n + 2} form`} value={e.form.style} onChange={(ev) => form({ style: ev.target.value as WindowStyle })}>
+                        {WINDOW_STYLES.filter((w) => w.id !== 'cover').map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.id === 'roam' ? 'Roaming shape' : w.id === 'open' ? 'Opening and closing' : w.label}
+                          </option>
+                        ))}
+                      </select>
+                      <Swatches value={e.fill} onChange={(v) => set({ fill: v })} label={`Shape ${n + 2} colour`} />
+                      <Slider label="Amount" value={e.form.size} reset={0.5} onChange={(v) => form({ size: v })} />
+                      <Slider label={e.form.style === 'clouds' ? 'Puff size' : 'Roundness'} value={e.form.round} reset={0.5} onChange={(v) => form({ round: v })} />
+                      <Slider label="Opacity" value={e.opacity ?? 1} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => set({ opacity: solid(v) })} />
+                      <div className="field">
+                        <span className="field-label">Form {e.form.seed}</span>
+                        <button type="button" className="btn" onClick={() => form({ seed: e.form.seed + 1 })}>
+                          New form
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+                <button
+                  type="button"
+                  className="btn"
+                  title="A flat-colour shape under the main shape and the type"
+                  onClick={() => {
+                    const id = Math.max(0, ...extras.map((x) => x.id)) + 1
+                    const fill = COLORS.map((c) => c.hex).find((h) => h !== background && h !== shapeFill && h !== '#000000' && h !== '#FFFFFF') ?? shapeFill
+                    setExtras([...extras, { id, fill, form: { style: 'clouds', size: 0.45, seed: id + 6, round: 0.4 } }])
+                  }}
+                >
+                  Add shape
+                </button>
               </Section>
             )}
 

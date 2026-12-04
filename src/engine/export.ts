@@ -10,8 +10,8 @@ export function download(name: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 
-export const svgBlob = (text: TextPaint[], frame: Frame, bg: string | null, image?: SvgImage, typeClip?: TypeClip, flat?: FlatShape) =>
-  new Blob([svgDocument(text, frame, bg, image, typeClip, flat)], { type: 'image/svg+xml' })
+export const svgBlob = (text: TextPaint[], frame: Frame, bg: string | null, image?: SvgImage, typeClip?: TypeClip, flat?: FlatShape, under: FlatShape[] = []) =>
+  new Blob([svgDocument(text, frame, bg, image, typeClip, flat, under)], { type: 'image/svg+xml' })
 
 /** `backdrop` is the board without its type (ground plus photo); when given it replaces the flat ground. An empty `text` leaves the type out. */
 export function drawToCanvas(
@@ -111,7 +111,7 @@ export interface PdfImage {
  * A one-page PDF written by hand: the type is the same cubics as the SVG, as native path operators.
  * A photo, when there is one, goes in as a full-page JPEG underneath; the type stays vector on top.
  */
-export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, image?: PdfImage, typeClip?: TypeClip, flat?: FlatShape): Blob {
+export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, image?: PdfImage, typeClip?: TypeClip, flat?: FlatShape, under: FlatShape[] = []): Blob {
   const w = frame.w * frame.scale
   const h = frame.h * frame.scale
   const n = (v: number) => v.toFixed(2)
@@ -136,6 +136,7 @@ export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, imag
   let c = ''
   const faded = !!image && (image.opacity ?? 1) < 1
   if (bg && !(image && !image.clip && !faded)) c += `${rgb(bg)} rg\n0 0 ${n(w)} ${n(h)} re\nf\n`
+  for (const u of under) c += `${rgb(u.fill)} rg\n${path(u.loops)}f\n`
   if (image) c += `q\n${gs(image.opacity)}${image.clip ? `${path(image.clip)}W n\n` : ''}${n(w)} 0 0 ${n(h)} 0 0 cm\n/Im0 Do\nQ\n`
   const glowing = !!flat?.glow
   if (flat && !glowing) c += `${rgb(flat.fill)} rg\n${path(flat.loops)}f\n`

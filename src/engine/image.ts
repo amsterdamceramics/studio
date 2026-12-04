@@ -114,6 +114,8 @@ export interface BackdropOptions {
   bare?: boolean
   /** How solid the photo is over the ground, 0..1. */
   opacity?: number
+  /** Flat shapes laid on the ground under the photo or main shape, as path data in board pixels. */
+  under?: { d: string; fill: string }[]
 }
 
 /** Paints the photo so that it covers a canvas of the given size. */
@@ -139,6 +141,16 @@ export function composeBackdrop(width: number, height: number, boardWidth: numbe
   if (!options.bare) {
     ctx.fillStyle = ground
     ctx.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  if (options.under?.length && !options.bare) {
+    const k = canvas.width / boardWidth
+    ctx.save()
+    ctx.scale(k, k)
+    for (const u of options.under) {
+      ctx.fillStyle = u.fill
+      ctx.fill(new Path2D(u.d))
+    }
+    ctx.restore()
   }
   if (paint) {
     if (options.clip) {

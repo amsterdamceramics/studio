@@ -83,13 +83,14 @@ export interface SvgImage {
 }
 
 /** An empty `text` leaves the type out, for when the type is only the photo's crop. */
-export function svgDocument(text: TextPaint[], frame: Frame, background: string | null, image?: SvgImage, typeClip?: TypeClip, flat?: FlatShape): string {
+export function svgDocument(text: TextPaint[], frame: Frame, background: string | null, image?: SvgImage, typeClip?: TypeClip, flat?: FlatShape, under: FlatShape[] = []): string {
   const w = f(frame.w * frame.scale)
   const h = f(frame.h * frame.scale)
   let body = ''
   // An unclipped photo covers the board, so the ground under it would never show.
   const faded = !!image && (image.opacity ?? 1) < 1
   if (background && !(image && !image.clip && !faded)) body += `\n  <rect width="${w}" height="${h}" fill="${background}"/>`
+  for (const u of under) body += `\n  <path fill="${u.fill}" d="${pathData(u.loops, frame)}"/>`
   if (image) {
     const clip = image.clip ? `\n  <clipPath id="crop"><path d="${pathData(image.clip, frame)}"/></clipPath>` : ''
     body += `${clip}\n  <image width="${w}" height="${h}" preserveAspectRatio="none"${image.clip ? ' clip-path="url(#crop)"' : ''}${faded ? ` opacity="${image.opacity}"` : ''} href="${image.href}"/>`
