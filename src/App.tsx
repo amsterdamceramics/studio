@@ -396,7 +396,13 @@ export default function App() {
       return true
     }
     if (picked || !fixed.w) return false
-    setLayers((all) => shift(all, chosen.map((l) => l.id), by))
+    const ids = chosen.map((l) => l.id)
+    // With a shape, the stack runs: texts behind it, the shape, texts in front. A step past the shape moves a text to its other side.
+    const SHAPE = -1
+    const stack = hasShape ? [...layers.filter(isBehind), { id: SHAPE } as TextLayer, ...layers.filter((l) => !isBehind(l))] : layers
+    const next = shift(stack, ids, by)
+    const at = next.findIndex((l) => l.id === SHAPE)
+    setLayers(next.filter((l) => l.id !== SHAPE).map((l) => (hasShape && ids.includes(l.id) ? { ...l, behind: next.indexOf(l) < at } : l)))
     return true
   }
   /** Drops the dragged row before or after another in the same stack. */
@@ -409,7 +415,12 @@ export default function App() {
       const i = rest.findIndex((x) => x.id === to) + (after ? 0 : 1)
       return [...rest.slice(0, i), item, ...rest.slice(i)]
     }
-    if (kind === 'text') setLayers(put)
+    // A text dropped among the ones behind the shape goes behind it too, and the other way round.
+    if (kind === 'text') {
+      const target = layers.find((l) => l.id === to)
+      const side = target && hasShape ? isBehind(target) : undefined
+      setLayers((all) => put(all).map((l) => (l.id === from && side !== undefined ? { ...l, behind: side } : l)))
+    }
     else setExtras(put)
   }
   const [drag, setDrag] = useState<{ kind: 'text' | 'extra'; id: number } | null>(null)
@@ -783,15 +794,13 @@ export default function App() {
     if ((k === 'backspace' || k === 'delete') && !mod && picked && picked !== 'ground' && picked !== 'image') return deleteShape()
     if ((k === 'backspace' || k === 'delete') && !mod && fixed.w && !none && chosen.length < layers.length) return deleteLayer(), true
     if (k === 't' && !mod && !e.shiftKey && fixed.w) return addLayer(), true
-    // ⌘] and ⌘[ move one step forward or back; with ⌥ all the way to the front or back.
+    // ⌘] and ⌘[ move one step forward or back, across the shape too; with ⌥ all the way to the front or back.
     const fwd = e.code === 'BracketRight' || e.key === ']'
     if (mod && (fwd || e.code === 'BracketLeft' || e.key === '[')) return arrange(fwd ? (e.altKey ? 'front' : 1) : e.altKey ? 'back' : -1)
     // ⌘C and ⌘V carry the selected texts, or the picked shape, into another sketch. ⌘D pastes a copy in place.
     if (mod && !e.shiftKey && k === 'c' && fixed.w) return copy()
     if (mod && !e.shiftKey && k === 'v' && fixed.w) return paste()
     if (mod && !e.shiftKey && k === 'd' && fixed.w && chosen.length) return copy() && paste()
-    // As in Figma: ⌘] brings the selected text in front of the shape, ⌘[ sends it behind.
-    if (mod && (e.key === ']' || e.key === '[') && hasShape && !none) return setL('behind', e.key === '['), true
     if (k === ' ' && moving) return setPlaying((p) => !p), true
     // ⌘S writes back to the open sketch, as a document app would; ⇧⌘S always keeps a new one.
     if (k === 's' && mod && e.shiftKey) return saveSketch(), true
@@ -1401,7 +1410,7 @@ export default function App() {
         {[...shown.filter((l) => !isBehind(l)), ...shown.filter(isBehind)].map(textRow)}
         {((hasShape && !photo) || extras.length > 0) && <div className="layer-group">Shapes</div>}
         {hasShape && !photo && layerRow('shape', 'Shape', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
-        {[...extras].reverse().map((e) => layerRow(`extra-${e.id}`, `Shape ${extras.indexOf(e) + 2}`, e.blob ? 'Clay shape' : (WINDOW_STYLES.find((w) => w.id === e.form.style)?.label ?? ''), e.id))}
+        {[...extras].reverse().map((e) => layerRow(`extra-${e.id}`, `Shape ${extras.indexOf(e) + 2}`, e.blob ? 'Clay shape' : e.form.style === 'roam' ? 'Roaming shape' : (WINDOW_STYLES.find((w) => w.id === e.form.style)?.label ?? ''), e.id))}
         {photo && <div className="layer-group">Photo</div>}
         {photo && layerRow('image', photo.video ? 'Video' : 'Photo', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
         {fixed.w > 0 && (
@@ -1659,6 +1668,7 @@ export default function App() {
               ]}
             />
           </div>
+          <Slider label="Size" hint="In steps of 8 px. Type a size, or drag a corner on the board, to go past the slider" value={layer.fontSize} min={8} max={600} step={8} reset={160} format={(v) => `${v} px`} entry={{ max: 4000, unit: 'px' }} onChange={(v) => setL('fontSize', v)} />
           {layer.style === 'clay' && (
             <Slider
               label="Line height"
@@ -1707,7 +1717,7 @@ export default function App() {
             </div>
           )}
           {fixed.w > 0 && !many && layer.box && (
-            <Slider label="Box width" hint="Long lines wrap to fit. Double-click the text on the board to type" value={layer.box} min={64} max={fixed.w} step={8} reset={layer.box} format={(v) => `${v} px`} onChange={(v) => setL('box', v)} />
+            <Slider label="Box width" hint="Long lines wrap to fit. Double-click the text on the board to type" value={layer.box} min={64} max={fixed.w} step={8} reset={layer.box} format={(v) => `${v} px`} entry={{ max: 4000, unit: 'px' }} onChange={(v) => setL('box', v)} />
           )}
           {fixed.w > 0 && !many && (
             <div className="field">
@@ -1734,8 +1744,8 @@ export default function App() {
                 value={isBehind(layer) ? 'behind' : 'front'}
                 onChange={(v) => setL('behind', v === 'behind')}
                 options={[
-                  { id: 'front', label: 'In front', title: 'Over the shape (⌘])' },
-                  { id: 'behind', label: 'Behind shape', title: 'The shape covers it (⌘[)' },
+                  { id: 'front', label: 'In front', title: 'Over the shape' },
+                  { id: 'behind', label: 'Behind shape', title: 'The shape covers it' },
                 ]}
               />
             </div>
@@ -1758,22 +1768,14 @@ export default function App() {
               <Slider label="Angle" hint="Turns around the text's centre" value={layer.rotate ?? 0} min={-180} max={180} step={1} reset={0} format={(v) => `${v}°`} onChange={(v) => setL('rotate', v)} />
             </>
           )}
-          <Slider label="Size" hint="In steps of 8 px. Type a size, or drag a corner on the board, to go past the slider" value={layer.fontSize} min={8} max={600} step={8} reset={160} format={(v) => `${v} px`} entry={{ max: 4000, unit: 'px' }} onChange={(v) => setL('fontSize', v)} />
           <div className="field">
             <span className="field-label">Colour</span>
             <Swatches value={layer.fill} onChange={(v) => setL('fill', v)} label="Type colour" />
           </div>
           {hasShape && !photo && !glowing && (
-            <div className="field">
-              <span className="field-label with-action" title="The colour the text turns where the shape covers it">
-                Inside shape
-                {layer.inside && (
-                  <button type="button" className="link" onClick={() => setL('inside', undefined)}>
-                    Off
-                  </button>
-                )}
-              </span>
-              <Swatches value={layer.inside ?? ''} onChange={(v) => setL('inside', v)} label="Text colour inside the shape" />
+            <div className="field stacked">
+              <span className="field-label" title="The colour the text turns where the shape covers it">Colour inside the shape</span>
+              <Swatches value={layer.inside ?? ''} onChange={(v) => setL('inside', v || undefined)} label="Text colour inside the shape" none="Same colour" />
             </div>
           )}
           {!lettersOnly && (
@@ -2601,9 +2603,11 @@ const dataUrl = (blob: Blob) =>
     reader.readAsDataURL(blob)
   })
 
-function Swatches({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+/** `none` adds a first choice for no colour of its own, named by that label; picking it sends an empty value. */
+function Swatches({ value, onChange, label, none }: { value: string; onChange: (v: string) => void; label: string; none?: string }) {
   return (
     <div className="swatches" role="radiogroup" aria-label={label}>
+      {none && <button type="button" role="radio" aria-checked={!value} aria-label={none} title={none} className={`swatch none ${!value ? 'on' : ''}`} onClick={() => onChange('')} />}
       {COLORS.map((c) => (
         <button
           key={c.id}

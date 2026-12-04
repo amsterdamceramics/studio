@@ -319,11 +319,24 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   min-height: 32px;
 }
 .field-label {
+  flex-shrink: 0;
   color: var(--muted);
+  white-space: nowrap;
+}
+.field > .swatches {
+  margin-left: auto;
+}
+.field.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.field.stacked > .swatches {
+  margin-left: 0;
 }
 .locked {
   color: var(--text);
@@ -462,7 +475,8 @@ input[type='range']:active::-webkit-slider-thumb {
 
 .swatches {
   display: flex;
-  gap: 8px;
+  flex-shrink: 0;
+  gap: 6px;
 }
 .swatch {
   width: 24px;
@@ -473,6 +487,9 @@ input[type='range']:active::-webkit-slider-thumb {
 }
 .swatch.on {
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--text);
+}
+.swatch.none {
+  background: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--muted) calc(50% - 0.75px), var(--muted) calc(50% + 0.75px), transparent calc(50% + 0.75px));
 }
 .swatch.custom {
   position: relative;
