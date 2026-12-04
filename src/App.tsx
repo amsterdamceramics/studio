@@ -1015,6 +1015,17 @@ export default function App() {
   // Sketches: layouts saved while exploring, kept side by side so a direction can be picked later.
   // Like templates they carry the design but not the photo; each keeps a small picture of how it looked.
   const [sketches, setSketches] = useState<Sketch<Design>[]>(() => loadList<Sketch<Design>>(SKETCH_KEY))
+  // A first visit starts with the studio's published sketches, the designs only: no photos and no pictures of them.
+  const firstVisit = useRef(localStorage.getItem(SKETCH_KEY) === null)
+  useEffect(() => {
+    if (!firstVisit.current) return
+    fetch(`${import.meta.env.BASE_URL}sketches.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((f: { sketches?: Sketch<Design>[] } | null) => {
+        if (f?.sketches?.length) setSketches((all) => (all.length ? all : f.sketches!))
+      })
+      .catch(() => {})
+  }, [])
   useEffect(() => storeList(SKETCH_KEY, sketches), [sketches])
   const [openSketch, setOpenSketch] = useState<string | null>(null)
   const [compare, setCompare] = useState(false)
