@@ -112,6 +112,8 @@ export interface BackdropOptions {
   clip?: string
   /** Leave the ground out, for the picture that vector exports embed under their own ground. */
   bare?: boolean
+  /** How solid the photo is over the ground, 0..1. */
+  opacity?: number
 }
 
 /** Paints the photo so that it covers a canvas of the given size. */
@@ -146,7 +148,9 @@ export function composeBackdrop(width: number, height: number, boardWidth: numbe
       ctx.clip(new Path2D(options.clip))
       ctx.setTransform(1, 0, 0, 1, 0, 0)
     }
+    ctx.globalAlpha = options.opacity ?? 1
     paint(ctx, canvas.width, canvas.height)
+    ctx.globalAlpha = 1
     if (options.clip) ctx.restore()
   }
   return canvas

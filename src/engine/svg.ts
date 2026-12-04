@@ -48,6 +48,8 @@ export interface TextPaint {
   behind?: boolean
   /** Behind a see-through shape: the colour it shows through the shape, already mixed, so the file stays flat colour. */
   through?: string
+  /** 0..1, unset is solid. */
+  opacity?: number
 }
 
 /** A shape filled with a flat colour, used in place of a photo. */
@@ -61,6 +63,8 @@ export interface SvgImage {
   href: string
   /** Shape the picture is cropped to, in engine space. */
   clip?: BezierLoop[]
+  /** 0..1, unset is solid. */
+  opacity?: number
 }
 
 /** An empty `text` leaves the type out, for when the type is only the photo's crop. */
@@ -69,10 +73,11 @@ export function svgDocument(text: TextPaint[], frame: Frame, background: string 
   const h = f(frame.h * frame.scale)
   let body = ''
   // An unclipped photo covers the board, so the ground under it would never show.
-  if (background && !(image && !image.clip)) body += `\n  <rect width="${w}" height="${h}" fill="${background}"/>`
+  const faded = !!image && (image.opacity ?? 1) < 1
+  if (background && !(image && !image.clip && !faded)) body += `\n  <rect width="${w}" height="${h}" fill="${background}"/>`
   if (image) {
     const clip = image.clip ? `\n  <clipPath id="crop"><path d="${pathData(image.clip, frame)}"/></clipPath>` : ''
-    body += `${clip}\n  <image width="${w}" height="${h}" preserveAspectRatio="none"${image.clip ? ' clip-path="url(#crop)"' : ''} href="${image.href}"/>`
+    body += `${clip}\n  <image width="${w}" height="${h}" preserveAspectRatio="none"${image.clip ? ' clip-path="url(#crop)"' : ''}${faded ? ` opacity="${image.opacity}"` : ''} href="${image.href}"/>`
   }
   if (flat) body += `\n  <path fill="${flat.fill}" d="${pathData(flat.loops, frame)}"/>`
   const hidden = !!typeClip && text.some((t) => t.behind)
@@ -81,7 +86,8 @@ export function svgDocument(text: TextPaint[], frame: Frame, background: string 
   if (seen) body += `\n  <clipPath id="show"><path clip-rule="evenodd" d="${clipData({ ...typeClip!, inverse: !typeClip!.inverse }, frame)}"/></clipPath>`
   for (const t of text) {
     const d = pathData(t.loops, frame)
-    body += `\n  <path fill="${t.fill}"${hidden && t.behind ? ' clip-path="url(#hide)"' : ''} d="${d}"/>`
+    const alpha = (t.opacity ?? 1) < 1 ? ` fill-opacity="${t.opacity}"` : ''
+    body += `\n  <path fill="${t.fill}"${alpha}${hidden && t.behind ? ' clip-path="url(#hide)"' : ''} d="${d}"/>`
     if (seen && t.behind && t.through) body += `\n  <path fill="${t.through}" clip-path="url(#show)" d="${d}"/>`
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}

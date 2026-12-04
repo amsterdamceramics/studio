@@ -39,6 +39,7 @@ export function drawToCanvas(
     const d = new Path2D(pathData(t.loops, frame))
     ctx.save()
     if (hide && t.behind) ctx.clip(hide, 'evenodd')
+    ctx.globalAlpha = t.opacity ?? 1
     ctx.fillStyle = t.fill
     ctx.fill(d)
     ctx.restore()
@@ -81,6 +82,8 @@ export interface PdfImage {
   height: number
   /** Shape the picture is cropped to, in engine space. */
   clip?: BezierLoop[]
+  /** 0..1, unset is solid. */
+  opacity?: number
 }
 
 /**
@@ -102,9 +105,17 @@ export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, imag
     }
     return p
   }
+  // See-through paint needs a graphics state per opacity; solid paint needs none.
+  const states = new Map<number, string>()
+  const gs = (a: number | undefined) => {
+    if (a === undefined || a >= 1) return ''
+    if (!states.has(a)) states.set(a, `G${states.size}`)
+    return `/${states.get(a)} gs\n`
+  }
   let c = ''
-  if (bg && !(image && !image.clip)) c += `${rgb(bg)} rg\n0 0 ${n(w)} ${n(h)} re\nf\n`
-  if (image) c += `q\n${image.clip ? `${path(image.clip)}W n\n` : ''}${n(w)} 0 0 ${n(h)} 0 0 cm\n/Im0 Do\nQ\n`
+  const faded = !!image && (image.opacity ?? 1) < 1
+  if (bg && !(image && !image.clip && !faded)) c += `${rgb(bg)} rg\n0 0 ${n(w)} ${n(h)} re\nf\n`
+  if (image) c += `q\n${gs(image.opacity)}${image.clip ? `${path(image.clip)}W n\n` : ''}${n(w)} 0 0 ${n(h)} 0 0 cm\n/Im0 Do\nQ\n`
   if (flat) c += `${rgb(flat.fill)} rg\n${path(flat.loops)}f\n`
   // Even-odd clip: for an inverse clip the board rectangle goes in first, so the outlines become holes.
   const clipOf = (inverse: boolean) => (typeClip ? `${inverse ? `0 0 ${n(w)} ${n(h)} re\n` : ''}${path(typeClip.loops)}W* n\n` : '')
@@ -112,7 +123,8 @@ export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, imag
   const show = clipOf(!typeClip?.inverse)
   for (const t of text) {
     const paint = `${rgb(t.fill)} rg\n${path(t.loops)}f\n`
-    c += hide && t.behind ? `q\n${hide}${paint}Q\n` : paint
+    const a = gs(t.opacity)
+    c += hide && t.behind ? `q\n${hide}${a}${paint}Q\n` : a ? `q\n${a}${paint}Q\n` : paint
     if (hide && t.behind && t.through) c += `q\n${show}${rgb(t.through)} rg\n${path(t.loops)}f\nQ\n`
   }
 
@@ -135,7 +147,7 @@ export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, imag
   push('%PDF-1.4\n')
   object(['<< /Type /Catalog /Pages 2 0 R >>'])
   object(['<< /Type /Pages /Kids [3 0 R] /Count 1 >>'])
-  object([`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(w)} ${n(h)}] /Contents 4 0 R /Resources << ${image ? '/XObject << /Im0 5 0 R >> ' : ''}>> >>`])
+  object([`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(w)} ${n(h)}] /Contents 4 0 R /Resources << ${image ? '/XObject << /Im0 5 0 R >> ' : ''}${states.size ? `/ExtGState << ${[...states].map(([a, name]) => `/${name} << /ca ${a} /CA ${a} >>`).join(' ')} >> ` : ''}>> >>`])
   object([`<< /Length ${enc.encode(c).length} >>\nstream\n${c}endstream`])
   if (image) {
     object([

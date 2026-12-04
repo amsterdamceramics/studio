@@ -10,10 +10,11 @@ export interface View {
 }
 
 type Box = TextBox
+export type Picked = 'shape' | 'image' | 'ground' | null
 
 interface Props {
   /** Each text layer's outlines and colour. */
-  paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean; through?: string }[]
+  paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean; through?: string; opacity?: number }[]
   /** False when the type is only the photo's crop and has no colour of its own. */
   textShown: boolean
   /** Every layer's outlines together, for the outline and points views. */
@@ -43,6 +44,14 @@ interface Props {
   onResize: (id: number, fontSize: number, x: number, y: number) => void
   /** Dragging just outside a corner turns the text, in whole degrees; shift snaps to 15°. */
   onRotate: (id: number, deg: number) => void
+  /** The shape's outline in board pixels, when there is one: what a click on the board picks, and the outline drawn when picked. */
+  shape?: string | null
+  /** A photo or video is on the board. */
+  hasPhoto: boolean
+  /** The non-text layer picked, outlined on the board. */
+  picked: Picked
+  /** A click on the board but not on a text picks the layer under the pointer. */
+  onPick: (layer: Exclude<Picked, null>) => void
   /** Lines a dragged box's edges and middle snap to, in board pixels. */
   snaps: { x: number[]; y: number[] }
   /** Column and row bands to draw, when the grid is shown. */
@@ -69,7 +78,7 @@ function snapTo(edges: number[], lines: number[], reach: number) {
 }
 
 /** The artboard: live vector paths over the photo. Selection, grid and safe area are drawn here only and never export. */
-export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, view, boxes, selected, editable, onSelect, onClear, onMove, onResize, onRotate, snaps, grid, safe }: Props) {
+export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, view, boxes, selected, editable, onSelect, onClear, onMove, shape, hasPhoto, picked, onPick, onResize, onRotate, snaps, grid, safe }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
@@ -98,7 +107,13 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
   // Overlay marks are sized in screen pixels, whatever the zoom.
   const px = 1 / zoom
 
-  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, behind: p.behind, through: p.through, d: pathData(p.loops, frame) })), [paints, frame])
+  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, behind: p.behind, through: p.through, opacity: p.opacity, d: pathData(p.loops, frame) })), [paints, frame])
+  // What sits under a point: the shape (or the photo cropped to it), else the full-board photo, else the ground.
+  const shapePath = useMemo(() => (shape ? new Path2D(shape) : null), [shape])
+  const layerAt = (p: { x: number; y: number }): Exclude<Picked, null> => {
+    if (shapePath && document.createElement('canvas').getContext('2d')!.isPointInPath(shapePath, p.x, p.y, 'evenodd')) return hasPhoto ? 'image' : 'shape'
+    return hasPhoto && !shape ? 'image' : 'ground'
+  }
   const all = useMemo(() => (view.outline || view.points ? pathData(loops, frame) : ''), [loops, frame, view.outline, view.points])
   const ghost = useMemo(() => (view.ghost ? pathData(source, frame) : ''), [source, frame, view.ghost])
 
@@ -248,7 +263,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
           role="img"
           aria-label="Generated typography preview"
           onPointerDown={(e) => {
-            if (editable && !(e.target as Element).classList.contains('text-box')) onClear()
+            if (editable && !(e.target as Element).classList.contains('text-box')) onPick(layerAt(pointAt(e)))
           }}
         >
           {view.ghost && <path d={ghost} fill="none" stroke={ink} strokeOpacity={0.35} strokeWidth={px} strokeDasharray={`${3 * px} ${3 * px}`} />}
@@ -268,7 +283,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
             textShown &&
             ds.map((p) => (
               <g key={p.id}>
-                <path clipPath={typeClip && p.behind ? 'url(#type-hide)' : undefined} d={p.d} fill={p.fill} fillRule="nonzero" />
+                <path clipPath={typeClip && p.behind ? 'url(#type-hide)' : undefined} d={p.d} fill={p.fill} fillOpacity={p.opacity} fillRule="nonzero" />
                 {typeShow && p.behind && p.through && <path clipPath="url(#type-show)" d={p.d} fill={p.through} fillRule="nonzero" />}
               </g>
             ))
@@ -309,6 +324,15 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
             </g>
           )}
 
+          {editable && picked && (
+            <g aria-hidden="true" pointerEvents="none">
+              {shape && picked !== 'ground' ? (
+                <path d={shape} fill="none" stroke={PICK} strokeWidth={2 * px} fillRule="evenodd" />
+              ) : (
+                <rect x={px} y={px} width={w - 2 * px} height={h - 2 * px} fill="none" stroke={PICK} strokeWidth={2 * px} />
+              )}
+            </g>
+          )}
           {editable &&
             boxes.map((b) => (
               <rect

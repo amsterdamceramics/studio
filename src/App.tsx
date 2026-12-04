@@ -48,7 +48,7 @@ import { COLORS, PRESETS, RAMPS } from './presets'
 import { IconButton, Panel, Reset, Section, Segmented, Slider, Toggle } from './ui/controls'
 import { SwapIcon, AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
 import { outer, type TextBox } from './ui/box'
-import { Stage, type View } from './ui/Stage'
+import { Stage, type Picked, type View } from './ui/Stage'
 
 /**
  * Boards by shape. The short side is 1080 px, so the grid's margins mean the same on every board; a print
@@ -94,6 +94,8 @@ interface TextLayer {
   rotate?: number
   /** Behind the shape instead of in front of it. Unset follows the older board-wide setting. */
   behind?: boolean
+  /** 0..1, unset is solid. */
+  opacity?: number
 }
 
 /** A column and row grid like Figma's stretch layout grids, in board pixels. */
@@ -289,10 +291,24 @@ export default function App() {
   const [layers, setLayers] = useState<TextLayer[]>(() => TEMPLATES[0].layers.map((l, i) => ({ ...l, id: i + 1 })))
   // The texts being edited; the last one picked is the one whose words and place the panel shows.
   const [selection, setSelection] = useState<number[]>([])
-  const setSelected = (id: number) => setSelection([id])
-  /** Shift or ⌘ adds a text to the selection or takes it out, as in Figma. */
-  const pick = (id: number, add: boolean) =>
+  // Besides the texts, the board has three layers that can be picked: the shape, the photo and the ground.
+  const [picked, setPicked] = useState<Picked>(null)
+  const setSelected = (id: number) => {
+    setSelection([id])
+    setPicked(null)
+  }
+  /** Shift or ⌘ adds a text to the selection or takes it out, as in Figma. Picking a text opens its card. */
+  const pick = (id: number, add: boolean) => {
     setSelection((sel) => (!add ? [id] : sel.includes(id) ? (sel.length > 1 ? sel.filter((s) => s !== id) : sel) : [...sel, id]))
+    setPicked(null)
+    setLeftOpen('Text')
+  }
+  /** Picking the shape, photo or ground lets go of the texts and opens that layer's card. */
+  const pickLayer = (kind: Exclude<Picked, null>) => {
+    setSelection([])
+    setPicked(kind)
+    setLeftOpen(kind === 'shape' ? 'Shapes' : kind === 'image' ? 'Photo' : 'Colours')
+  }
   const [grid, setGrid] = useState<Grid>(DEFAULT_GRID)
   const [guides, setGuides] = useState({ grid: false, safe: false })
   // The side panels can be hidden to give the board the whole window, as in a Mac app's sidebar and inspector.
@@ -373,6 +389,7 @@ export default function App() {
   const [shapeFill, setShapeFill] = useState('#968FC1')
   // How solid a flat-colour shape is. Below 1 the ground and any text behind show through, mixed as flat colours.
   const [shapeOpacity, setShapeOpacity] = useState(1)
+  const [photoOpacity, setPhotoOpacity] = useState(1)
   const [blob, setBlob] = useState<BlobShape>({ seed: 1, size: 0.9 })
   const [shapeMotion, setShapeMotion] = useState<Motion | 'follow'>('follow')
   const [shapeSpeed, setShapeSpeed] = useState(1)
@@ -503,7 +520,7 @@ export default function App() {
 
   // Undo. Everything that makes up the artwork is gathered into one snapshot; a change is committed
   // to history once it has settled for a moment, so dragging a slider is one step, not hundreds.
-  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeOpacity, shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
+  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeOpacity: solid(shapeOpacity), photoOpacity: solid(photoOpacity), shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
   type Snap = typeof snap
   const sameAs = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => a[k] === b[k])
   const history = useRef<{ committed: Snap; undo: Snap[]; redo: Snap[] } | null>(null)
@@ -554,6 +571,7 @@ export default function App() {
     setHideType(to.hideType)
     setShapeFill(to.shapeFill)
     setShapeOpacity(to.shapeOpacity ?? 1)
+    setPhotoOpacity(to.photoOpacity ?? 1)
     setShapeMotion(to.shapeMotion)
     setShapeSpeed(to.shapeSpeed)
     setEffect(to.effect)
@@ -625,7 +643,10 @@ export default function App() {
     moveLayer(layer.id, Math.round(box.x + dx), Math.round(box.y + dy))
     return true
   }
-  const clear = () => setSelection([])
+  const clear = () => {
+    setSelection([])
+    setPicked(null)
+  }
   /**
    * Single-key shortcuts, as in Figma: ⇧G grid, ⇧S safe area, ⌘A select every text, ⌫ delete the
    * selected texts, T add a text, Space play or pause. Returns true when the key was used.
@@ -765,9 +786,9 @@ export default function App() {
         : treated
           ? coverPainter(treated, place)
           : null
-      return composeBackdrop(w * density, h * density, w, background, paint, { clip: shape ? pathData(shape, o.frame) : undefined, bare })
+      return composeBackdrop(w * density, h * density, w, background, paint, { clip: shape ? pathData(shape, o.frame) : undefined, bare, opacity: photo ? photoOpacity : 1 })
     },
-    [photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeSeen],
+    [photoOpacity, photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeSeen],
   )
   const backdrop = useMemo(() => (out ? backdropFor(out, 1) : null), [out, backdropFor])
   const typeHide = useMemo(() => {
@@ -783,12 +804,19 @@ export default function App() {
   // Where there is a shape, each text sits in front of it or behind it. Older designs had one switch for the moving window.
   const hasShape = crop === 'window' || crop === 'blob'
   const isBehind = (l: TextLayer) => hasShape && (l.behind ?? (crop === 'window' && hideType))
+  const stageShape = useMemo(() => {
+    const loops = out && hasShape ? cropFor(out) : null
+    return out && loops ? pathData(loops, out.frame) : null
+  }, [out, cropFor, hasShape])
   const textOf = (o: Output) =>
     lettersOnly
       ? []
       : o.paints.map((p) => {
           const behind = isBehind(layers.find((l) => l.id === p.id) ?? layers[0])
-          return { ...p, behind, through: behind && !photo && shapeOpacity < 1 ? mix(shapeFill, p.fill, shapeOpacity) : undefined }
+          const opacity = layers.find((l) => l.id === p.id)?.opacity ?? 1
+          // Seen through the shape, a faded text is first mixed with the ground, then the shape goes over it.
+          const through = behind && !photo && shapeOpacity < 1 ? mix(shapeFill, opacity < 1 ? mix(p.fill, background, opacity) : p.fill, shapeOpacity) : undefined
+          return { ...p, behind, through, opacity: opacity < 1 ? opacity : undefined }
         })
 
   // Sketches: layouts saved while exploring, kept side by side so a direction can be picked later.
@@ -918,10 +946,10 @@ export default function App() {
       const flat = !photo && shape && crop !== 'letters' ? { loops: shape, fill: shapeSeen } : undefined
       const picture = kind === 'png' || !photo ? null : backdropFor(o, 2, true)
       const jpeg = picture ? await canvasBlob(picture, 'image/jpeg', 0.92) : null
-      const image = jpeg && (kind === 'svg' || kind === 'copy') ? { href: await dataUrl(jpeg), clip: shape } : undefined
+      const image = jpeg && (kind === 'svg' || kind === 'copy') ? { href: await dataUrl(jpeg), clip: shape, opacity: photoOpacity } : undefined
       if (kind === 'svg') download(`${name}.svg`, svgBlob(textOf(o), o.frame, bg, image, hide, flat))
       if (kind === 'pdf') {
-        const page = jpeg && picture ? { jpeg: new Uint8Array(await jpeg.arrayBuffer()), width: picture.width, height: picture.height, clip: shape } : undefined
+        const page = jpeg && picture ? { jpeg: new Uint8Array(await jpeg.arrayBuffer()), width: picture.width, height: picture.height, clip: shape, opacity: photoOpacity } : undefined
         download(`${name}.pdf`, pdfBlob(textOf(o), o.frame, bg, page, hide, flat))
       }
       if (kind === 'png') download(`${name}.png`, await pngBlob(textOf(o), o.frame, bg, 2, backdropFor(o, 2), hide))
@@ -1089,6 +1117,47 @@ export default function App() {
   const setT = <K extends keyof Type>(key: K, v: Type[K]) => setType((t) => ({ ...t, [key]: v }))
   const activePreset = PRESETS.find((pr) => ORGANIC.every((o) => Math.abs(pr.params[o.key] - params[o.key]) < 0.005))?.id
 
+  // The layers list, as in Figma: everything on the board, top first. Picking a row opens that layer's card.
+  const textRow = (l: TextLayer) => (
+    <button key={l.id} type="button" role="option" aria-selected={!picked && isChosen(l.id) && !none} className={`layer ${!picked && isChosen(l.id) && !none ? 'on' : ''}`} onClick={(e) => pick(l.id, e.shiftKey || e.metaKey || e.ctrlKey)}>
+      <span className="layer-name">{l.text.split('\n')[0].trim() || 'Empty'}</span>
+      <span className="layer-kind">{l.style === 'clay' ? 'Clay' : 'Plain'}</span>
+    </button>
+  )
+  const layerRow = (kind: Exclude<Picked, null>, label: string, note: string) => (
+    <button key={kind} type="button" role="option" aria-selected={picked === kind} className={`layer ${picked === kind ? 'on' : ''}`} onClick={() => pickLayer(kind)}>
+      <span className="layer-name">{label}</span>
+      <span className="layer-kind">{note}</span>
+    </button>
+  )
+  const shown = fixed.w ? [...layers].reverse() : layers.slice(0, 1)
+  const layersCard = (
+    <Section title="Layers" pinned>
+      <div className="layers" role="listbox" aria-multiselectable="true" aria-label="Layers" title="Shift or ⌘ click to select more than one text">
+        {shown.filter((l) => !isBehind(l)).map(textRow)}
+        {photo ? layerRow('image', photo.video ? 'Video' : 'Photo', LAYOUTS.find((l) => l.id === crop)?.label ?? '') : hasShape && layerRow('shape', 'Shape', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
+        {shown.filter(isBehind).map(textRow)}
+        {layerRow('ground', 'Ground', background)}
+        {fixed.w > 0 && (
+          <div className="list-bar">
+            <IconButton label="Add text (T)" onClick={addLayer}>
+              <Plus />
+            </IconButton>
+            <IconButton label={many ? 'Delete the selected texts (⌫)' : 'Delete this text (⌫)'} onClick={deleteLayer} disabled={none || !!picked || layers.length < 2 || chosen.length >= layers.length}>
+              <Minus />
+            </IconButton>
+            <button type="button" className="link" title="⌘A" onClick={() => {
+                pick(layers[0].id, false)
+                setSelection(layers.map((l) => l.id))
+              }} disabled={chosen.length === layers.length}>
+              Select All
+            </button>
+          </div>
+        )}
+      </div>
+    </Section>
+  )
+
   // The colours card: every colour on the board in one place, as Figma's selection colours and Canva's palettes do.
   const shapeShown = !photo && (crop === 'blob' || crop === 'window')
   const textColours = [...new Set((fixed.w ? layers : layers.slice(0, 1)).map((l) => l.fill))]
@@ -1150,6 +1219,7 @@ export default function App() {
       {panels.left && (
       <aside className="panel left">
         <Panel open={leftOpen} setOpen={setLeftOpen}>
+        {layersCard}
         <Section title="Templates" summary={saved.length ? `${TEMPLATES.length + saved.length} templates` : TEMPLATES[0].label}>
           <div className="chips">
             {TEMPLATES.map((t) => (
@@ -1250,9 +1320,6 @@ export default function App() {
               <Swatches value={shapeFill} onChange={setShapeFill} label="Shape colour" />
             </div>
           )}
-          {shapeShown && (
-            <Slider label="Shape opacity" hint="Lets the ground and any text behind the shape show through" value={shapeOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setShapeOpacity} />
-          )}
           {!lettersOnly && (
             <div className="field">
               <span className="field-label" title="Sets every text. A single text's colour is in the Text card">All text</span>
@@ -1270,31 +1337,9 @@ export default function App() {
           title="Text"
           summary={fixed.w ? `${layers.length} ${layers.length === 1 ? 'text' : 'texts'}` : layers[0].text.split('\n')[0]}
         >
-          {fixed.w > 0 ? (
-            <div className="layers" role="listbox" aria-multiselectable="true" aria-label="Text layers" title="Shift or ⌘ click to select more than one">
-              {layers.map((l) => (
-                <button key={l.id} type="button" role="option" aria-selected={isChosen(l.id)} className={`layer ${isChosen(l.id) ? 'on' : ''}`} onClick={(e) => pick(l.id, e.shiftKey || e.metaKey || e.ctrlKey)}>
-                  <span className="layer-name">{l.text.split('\n')[0].trim() || 'Empty'}</span>
-                  <span className="layer-kind">{l.style === 'clay' ? 'Clay' : 'Plain'}</span>
-                </button>
-              ))}
-              <div className="list-bar">
-                <IconButton label="Add text (T)" onClick={addLayer}>
-                  <Plus />
-                </IconButton>
-                <IconButton label={many ? 'Delete the selected texts (⌫)' : 'Delete this text (⌫)'} onClick={deleteLayer} disabled={none || layers.length < 2 || chosen.length >= layers.length}>
-                  <Minus />
-                </IconButton>
-                <button type="button" className="link" title="⌘A" onClick={() => setSelection(layers.map((l) => l.id))} disabled={chosen.length === layers.length}>
-                  Select All
-                </button>
-              </div>
-            </div>
-          ) : (
-            layers.length > 1 && <p className="motion-hint">Fit shows only the first text. Pick an artboard shape to see all {layers.length}.</p>
-          )}
+          {!fixed.w && layers.length > 1 && <p className="motion-hint">Fit shows only the first text. Pick an artboard shape to see all {layers.length}.</p>}
           {none ? (
-            <p className="motion-hint">Pick a text to edit it, here or on the board. Esc or a click on the empty board lets go again.</p>
+            <p className="motion-hint">Pick a text in Layers or on the board to edit it</p>
           ) : many ? (
             <p className="motion-hint">{chosen.length} texts selected. Style, size, alignment and colour change for all of them.</p>
           ) : (
@@ -1392,6 +1437,9 @@ export default function App() {
             <span className="field-label">Colour</span>
             <Swatches value={layer.fill} onChange={(v) => setL('fill', v)} label="Type colour" />
           </div>
+          {!lettersOnly && (
+            <Slider label="Opacity" value={layer.opacity ?? 1} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setL('opacity', solid(v))} />
+          )}
           </>
           )}
         </Section>
@@ -1519,6 +1567,9 @@ export default function App() {
                     </p>
                   </>
                 )}
+                {!photo && hasShape && (
+                  <Slider label="Opacity" hint="Lets the ground and any text behind the shape show through" value={shapeOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setShapeOpacity} />
+                )}
                 {crop === 'letters' && <p className="motion-hint">The photo shows through the type. Use big, heavy type so it reads.</p>}
               </Section>
             )}
@@ -1533,6 +1584,9 @@ export default function App() {
                   <button type="button" className="btn" onClick={() => setPhoto(null)}>Remove</button>
                 </div>
               ) : null}
+              {photo && (
+                <Slider label="Opacity" hint="Lets the ground show through the photo" value={photoOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setPhotoOpacity} />
+              )}
               <label
                 className={`drop ${dropping ? 'over' : ''}`}
                 onDragOver={(e) => {
@@ -1793,6 +1847,10 @@ export default function App() {
             editable={fixed.w > 0 && !recording}
             onSelect={pick}
             onClear={clear}
+            shape={stageShape}
+            hasPhoto={!!photo}
+            picked={picked}
+            onPick={pickLayer}
             onMove={moveLayer}
             onResize={(id, fontSize, x, y) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, fontSize, x, y } : l)))}
             onRotate={(id, rotate) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, rotate } : l)))}
@@ -2027,6 +2085,9 @@ function storeList(key: string, list: unknown[]) {
   }
 }
 /** Deep equality for saved designs, where key order and a missing optional key do not count as a change. */
+/** Full opacity is stored as nothing, so designs saved before opacity existed still match. */
+const solid = (v: number) => (v < 1 ? v : undefined)
+
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false
