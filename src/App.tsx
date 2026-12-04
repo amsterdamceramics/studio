@@ -1302,7 +1302,10 @@ export default function App() {
   const textRow = (l: TextLayer) => (
     <button key={l.id} type="button" role="option" aria-selected={!picked && isChosen(l.id) && !none} className={`layer ${!picked && isChosen(l.id) && !none ? 'on' : ''}`} onClick={(e) => pick(l.id, e.shiftKey || e.metaKey || e.ctrlKey)}>
       <span className="layer-name">{l.text.split('\n')[0].trim() || 'Empty'}</span>
-      <span className="layer-kind">{l.style === 'clay' ? 'Clay' : 'Plain'}</span>
+      <span className="layer-kind">
+        {l.style === 'clay' ? 'Clay' : 'Plain'}
+        {isBehind(l) ? ', behind' : ''}
+      </span>
     </button>
   )
   const layerRow = (kind: Exclude<Picked, null>, label: string, note: string) => (
@@ -1313,12 +1316,16 @@ export default function App() {
   )
   const shown = fixed.w ? [...layers].reverse() : layers.slice(0, 1)
   const layersCard = (
-    <Section title="Layers" shown={layersOpen} onToggle={setLayersOpen} summary={`${fixed.w ? layers.length : 1} ${fixed.w && layers.length !== 1 ? 'texts' : 'text'}${photo ? ', photo' : hasShape ? ', shape' : ''}`}>
+    <Section title="Layers" shown={layersOpen} onToggle={setLayersOpen} summary={`${fixed.w ? layers.length : 1} ${fixed.w && layers.length !== 1 ? 'texts' : 'text'}${(n => (n ? `, ${n} shape${n > 1 ? 's' : ''}` : ''))((hasShape && !photo ? 1 : 0) + extras.length)}${photo ? ', photo' : ''}`}>
       <div className="layers" role="listbox" aria-multiselectable="true" aria-label="Layers" title="Shift or ⌘ click to select more than one text">
-        {shown.filter((l) => !isBehind(l)).map(textRow)}
-        {photo ? layerRow('image', photo.video ? 'Video' : 'Photo', LAYOUTS.find((l) => l.id === crop)?.label ?? '') : hasShape && layerRow('shape', 'Shape', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
-        {shown.filter(isBehind).map(textRow)}
+        {/* Grouped by kind, each group front to back. A text behind the shape says so. */}
+        <div className="layer-group">Texts</div>
+        {[...shown.filter((l) => !isBehind(l)), ...shown.filter(isBehind)].map(textRow)}
+        {((hasShape && !photo) || extras.length > 0) && <div className="layer-group">Shapes</div>}
+        {hasShape && !photo && layerRow('shape', 'Shape', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
         {[...extras].reverse().map((e) => layerRow(`extra-${e.id}`, `Shape ${extras.indexOf(e) + 2}`, e.blob ? 'Clay shape' : (WINDOW_STYLES.find((w) => w.id === e.form.style)?.label ?? '')))}
+        {photo && <div className="layer-group">Photo</div>}
+        {photo && layerRow('image', photo.video ? 'Video' : 'Photo', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
         {fixed.w > 0 && (
           <div className="list-bar">
             <IconButton label="Add text (T)" onClick={addLayer}>
@@ -2142,7 +2149,7 @@ export default function App() {
             picked={picked}
             onPick={pickLayer}
             onMove={moveLayer}
-            onResize={(id, fontSize, x, y) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, fontSize, x, y } : l)))}
+            onResize={(id, box, x, y) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, box, x, y } : l)))}
             onRotate={(id, rotate) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, rotate } : l)))}
             snaps={snaps}
             grid={guides.grid ? lines : null}

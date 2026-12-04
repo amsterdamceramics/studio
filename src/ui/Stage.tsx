@@ -57,8 +57,8 @@ interface Props {
   /** A click on the empty board lets go of the selection. */
   onClear: () => void
   onMove: (id: number, x: number, y: number) => void
-  /** Corner handles: a new size (steps of 8 px) and the place that keeps the opposite corner still. */
-  onResize: (id: number, fontSize: number, x: number, y: number) => void
+  /** Side and corner handles: a new box width (steps of 8 px) the text wraps to, and the place that keeps the other side still. */
+  onResize: (id: number, width: number, x: number, y: number) => void
   /** Dragging just outside a corner turns the text, in whole degrees; shift snaps to 15°. */
   onRotate: (id: number, deg: number) => void
   /** The shape's outline in board pixels, when there is one: what a click on the board picks, and the outline drawn when picked. */
@@ -222,27 +222,12 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
     setSnapped({ x: null, y: null })
   }
 
-  // Corner handles and the rotate zones just outside them, for the one selected text.
+  // Width handles on the corners and sides, and the rotate zones just outside the corners, for the one selected text.
   const pointAt = (e: PointerEvent<Element>) => {
     const r = svg.current!.getBoundingClientRect()
     return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom }
   }
   const handle = useRef<{ kind: 'scale' | 'turn'; box: Box; corner: number; start: { x: number; y: number } } | null>(null)
-  const corners = (b: Box) => {
-    const a = ((b.rotate ?? 0) * Math.PI) / 180
-    const cx = b.x + b.w / 2
-    const cy = b.y + b.h / 2
-    return [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ].map(([sx, sy]) => {
-      const dx = (sx * b.w) / 2
-      const dy = (sy * b.h) / 2
-      return { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a), sx, sy }
-    })
-  }
   const grab = (e: PointerEvent<SVGElement>, kind: 'scale' | 'turn', box: Box, corner: number) => {
     e.stopPropagation()
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -264,18 +249,16 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
       onRotate(b.id, deg)
       return
     }
-    // Scale about the opposite corner, in whole steps of 8 px.
-    const cs = corners(b)
-    const anchor = cs[(h.corner + 2) % 4]
-    const from = Math.hypot(cs[h.corner].x - anchor.x, cs[h.corner].y - anchor.y)
-    const to = Math.hypot(p.x - anchor.x, p.y - anchor.y)
-    const fs = b.fontSize ?? 0
-    if (!fs || !from) return
-    const size = Math.max(8, Math.round((fs * to) / from / 8) * 8)
-    const k = size / fs
-    const ncx = anchor.x + (cx - anchor.x) * k
-    const ncy = anchor.y + (cy - anchor.y) * k
-    onResize(b.id, size, Math.round(ncx - (b.w * k) / 2), Math.round(ncy - (b.h * k) / 2))
+    // Width, as in Figma: the dragged side follows the pointer along the box's own (turned) width, the other side stays put.
+    // The text then wraps to the new width; its size is left to the Size slider.
+    const a = ((b.rotate ?? 0) * Math.PI) / 180
+    const local = (p.x - cx) * Math.cos(a) + (p.y - cy) * Math.sin(a)
+    const right = h.corner === 1 || h.corner === 2 || h.corner === 4
+    const width = Math.max(32, Math.round((right ? local + b.w / 2 : b.w / 2 - local) / 8) * 8)
+    const shift = ((width - b.w) / 2) * (right ? 1 : -1)
+    const ncx = cx + shift * Math.cos(a)
+    const ncy = cy + shift * Math.sin(a)
+    onResize(b.id, width, Math.round(ncx - width / 2), Math.round(ncy - b.h / 2))
   }
   const release = () => {
     handle.current = null
@@ -433,13 +416,35 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
                     fill="#fff"
                     stroke={PICK}
                     strokeWidth={px * 1.5}
-                    style={{ cursor: i % 2 === 0 ? 'nwse-resize' : 'nesw-resize' }}
+                    style={{ cursor: 'ew-resize' }}
                     onPointerDown={(e) => grab(e, 'scale', only, i)}
                     onPointerMove={pull}
                     onPointerUp={release}
                     onPointerCancel={release}
                   />
                 </g>
+              ))}
+              {/* Side handles: drag either side to set the box width. */}
+              {[
+                [only.x + only.w, 4],
+                [only.x, 5],
+              ].map(([x, i]) => (
+                <rect
+                  key={i}
+                  x={x - 3 * px}
+                  y={only.y + only.h / 2 - 8 * px}
+                  width={6 * px}
+                  height={16 * px}
+                  rx={3 * px}
+                  fill="#fff"
+                  stroke={PICK}
+                  strokeWidth={px * 1.5}
+                  style={{ cursor: 'ew-resize' }}
+                  onPointerDown={(e) => grab(e, 'scale', only, i)}
+                  onPointerMove={pull}
+                  onPointerUp={release}
+                  onPointerCancel={release}
+                />
               ))}
             </g>
           )}

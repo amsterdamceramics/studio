@@ -1233,3 +1233,13 @@ input[type='range']:active::-webkit-slider-thumb {
 .edit-box::selection {
   background: rgba(13, 153, 255, 0.35);
 }
+
+/* A heading inside the Layers list: Texts, Shapes, Photo. */
+.layer-group {
+  padding: 10px 8px 4px;
+  font-size: 11px;
+  color: var(--muted, #8a8a90);
+}
+.layer-group:first-child {
+  padding-top: 2px;
+}
