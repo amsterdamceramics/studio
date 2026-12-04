@@ -92,6 +92,8 @@ interface TextLayer {
   y: number | null
   /** Turn in degrees, clockwise, around the text box's centre. Fixed boards only. */
   rotate?: number
+  /** Behind the shape instead of in front of it. Unset follows the older board-wide setting. */
+  behind?: boolean
 }
 
 /** A column and row grid like Figma's stretch layout grids, in board pixels. */
@@ -270,7 +272,7 @@ function render(ts: TypeSetter, type: Type, layers: TextLayer[], grid: Grid, par
     const place = (l: BezierLoop[]) => turnLoops(mapLoops(l, k, x - box.x * k, y - box.y * k), turn, x + w / 2, y + h / 2)
     paints.push({ id: layer.id, loops: place(loops), fill: layer.fill })
     source.push(...place(layout.source))
-    const b = { id: layer.id, x, y, w, h, rotate: turn }
+    const b = { id: layer.id, x, y, w, h, rotate: turn, fontSize: layer.fontSize }
     boxes.push(b)
     const o = outer(b)
     if (o.x < -1 || o.y < -1 || o.x + o.w > board.w + 1 || o.y + o.h > board.h + 1) overflow = true
@@ -348,7 +350,6 @@ export default function App() {
   // Each motion keeps its own resting amount.
   const [restBy, setRestBy] = useState<Partial<Record<Motion, number>>>({})
   const restOf = (m: Motion) => restBy[m] ?? REST[m].start
-  const [tab, setTab] = useState<'type' | 'image'>('type')
   // The open card in each side panel; each tab opens on its first card.
   const [leftOpen, setLeftOpen] = useState<string | null>('Templates')
   const [rightOpen, setRightOpen] = useState<string | null>('Clay')
@@ -634,6 +635,8 @@ export default function App() {
     if (mod && !e.shiftKey && k === 'a' && fixed.w) return setSelection(layers.map((l) => l.id)), true
     if ((k === 'backspace' || k === 'delete') && !mod && fixed.w && !none && chosen.length < layers.length) return deleteLayer(), true
     if (k === 't' && !mod && !e.shiftKey && fixed.w) return addLayer(), true
+    // As in Figma: ⌘] brings the selected text in front of the shape, ⌘[ sends it behind.
+    if (mod && (e.key === ']' || e.key === '[') && hasShape && !none) return setL('behind', e.key === '['), true
     if (k === ' ' && moving) return setPlaying((p) => !p), true
     // ⌘S writes back to the open sketch, as a document app would; ⇧⌘S always keeps a new one.
     if (k === 's' && mod && e.shiftKey) return saveSketch(), true
@@ -726,12 +729,12 @@ export default function App() {
   /** Where the type may show. With a window, the moving layer sits above the type and hides it. */
   const typeClipFor = useCallback(
     (o: Output): TypeClip | null => {
-      if (crop !== 'window' || !hideType) return null
+      if (crop !== 'window' && crop !== 'blob') return null
       const loops = cropFor(o)
       // Drifting cover: the type lies on the photo and the patches cover it. Otherwise it lies on the ground and the photo covers it.
       return loops ? { loops, inverse: windowShape.style !== 'cover' } : null
     },
-    [crop, hideType, windowShape.style, cropFor],
+    [crop, windowShape.style, cropFor],
   )
 
   /** The board without its type for a frame. `bare` gives just the photo, uncropped, for vector exports. */
@@ -768,7 +771,10 @@ export default function App() {
   }, [out, typeClipFor])
   // Inside the letters, the photo is the fill, so the type has no colour of its own.
   const lettersOnly = !!photo && crop === 'letters'
-  const textOf = (o: Output) => (lettersOnly ? [] : o.paints)
+  // Where there is a shape, each text sits in front of it or behind it. Older designs had one switch for the moving window.
+  const hasShape = crop === 'window' || crop === 'blob'
+  const isBehind = (l: TextLayer) => hasShape && (l.behind ?? (crop === 'window' && hideType))
+  const textOf = (o: Output) => (lettersOnly ? [] : o.paints.map((p) => ({ ...p, behind: isBehind(layers.find((l) => l.id === p.id) ?? layers[0]) })))
 
   // Sketches: layouts saved while exploring, kept side by side so a direction can be picked later.
   // Like templates they carry the design but not the photo; each keeps a small picture of how it looked.
@@ -821,12 +827,16 @@ export default function App() {
     if (!x.thumb) setNeedsThumb(x.id)
   }
   // A moving board redraws every frame, so the picture is taken from whatever is showing once it has settled.
-  const snapThumb = useRef<() => string | null>(() => null)
-  snapThumb.current = () => (out ? thumbOf(out) : null)
+  // It is only taken if the board still shows that sketch, so a quick click elsewhere cannot give it the wrong picture.
+  const snapThumb = useRef<(id: string) => string | null>(() => null)
+  snapThumb.current = (id) => {
+    const x = sketches.find((y) => y.id === id)
+    return out && x && same(designOf(), x.design) ? thumbOf(out) : null
+  }
   useEffect(() => {
     if (!needsThumb) return
     const timer = setTimeout(() => {
-      const thumb = snapThumb.current()
+      const thumb = snapThumb.current(needsThumb)
       if (thumb) setSketches((all) => all.map((x) => (x.id === needsThumb ? { ...x, thumb } : x)))
       setNeedsThumb(null)
     }, 800)
@@ -1172,7 +1182,7 @@ export default function App() {
           </div>
         </Section>
         <Section
-          title="Board"
+          title="Artboard"
           summary={fixed.w ? `${BOARDS.find((b) => b.id === type.board)?.label} · ${grid.columns} × ${grid.rows} grid` : 'Fit'}
         >
           <BoardPicker value={type.board} onChange={(v) => setT('board', v)} />
@@ -1237,19 +1247,266 @@ export default function App() {
           </label>
         </Section>
 
-        <div className="tabs" role="tablist" aria-label="Layer to edit">
-          <button type="button" role="tab" aria-selected={tab === 'type'} className={`chip ${tab === 'type' ? 'on' : ''}`} onClick={() => {
-            setTab('type')
-            setLeftOpen('Text')
-          }}>Type</button>
-          <button type="button" role="tab" aria-selected={tab === 'image'} className={`chip ${tab === 'image' ? 'on' : ''}`} onClick={() => {
-            setTab('image')
-            setLeftOpen('Photo')
-          }}>Image</button>
-        </div>
+        <h2 className="panel-group">Type</h2>
 
-        {tab === 'image' && (
+        <Section
+          title="Text"
+          summary={fixed.w ? `${layers.length} ${layers.length === 1 ? 'text' : 'texts'}` : layers[0].text.split('\n')[0]}
+        >
+          {fixed.w > 0 ? (
+            <div className="layers" role="listbox" aria-multiselectable="true" aria-label="Text layers" title="Shift or ⌘ click to select more than one">
+              {layers.map((l) => (
+                <button key={l.id} type="button" role="option" aria-selected={isChosen(l.id)} className={`layer ${isChosen(l.id) ? 'on' : ''}`} onClick={(e) => pick(l.id, e.shiftKey || e.metaKey || e.ctrlKey)}>
+                  <span className="layer-name">{l.text.split('\n')[0].trim() || 'Empty'}</span>
+                  <span className="layer-kind">{l.style === 'clay' ? 'Clay' : 'Plain'}</span>
+                </button>
+              ))}
+              <div className="list-bar">
+                <IconButton label="Add text (T)" onClick={addLayer}>
+                  <Plus />
+                </IconButton>
+                <IconButton label={many ? 'Delete the selected texts (⌫)' : 'Delete this text (⌫)'} onClick={deleteLayer} disabled={none || layers.length < 2 || chosen.length >= layers.length}>
+                  <Minus />
+                </IconButton>
+                <button type="button" className="link" title="⌘A" onClick={() => setSelection(layers.map((l) => l.id))} disabled={chosen.length === layers.length}>
+                  Select All
+                </button>
+              </div>
+            </div>
+          ) : (
+            layers.length > 1 && <p className="motion-hint">Fit shows only the first text. Pick an artboard shape to see all {layers.length}.</p>
+          )}
+          {none ? (
+            <p className="motion-hint">Pick a text to edit it, here or on the board. Esc or a click on the empty board lets go again.</p>
+          ) : many ? (
+            <p className="motion-hint">{chosen.length} texts selected. Style, size, alignment and colour change for all of them.</p>
+          ) : (
+          <textarea
+            className="text-input"
+            value={layer.text}
+            spellCheck={false}
+            rows={3}
+            aria-label="Text"
+            onChange={(e) => setL('text', e.target.value)}
+          />
+          )}
+          {!fixed.w && <p className="motion-hint">Pick an artboard shape to add more text</p>}
+          {!none && (
           <>
+          <div className="field">
+            <span className="field-label">Style</span>
+            <Segmented
+              label="Type style"
+              value={layer.style}
+              onChange={(v) => setL('style', v)}
+              options={[
+                { id: 'clay', label: 'Clay' },
+                { id: 'plain', label: 'Plain' },
+              ]}
+            />
+          </div>
+          {layer.style === 'plain' && (
+            <Slider label="Line height" hint="Open it up for longer text" value={layer.lineHeight} min={0.8} max={1.2} step={0.05} reset={PLAIN_TYPE.lineHeight} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setL('lineHeight', v)} />
+          )}
+          <div className="field">
+            <span className="field-label">Align</span>
+            <Segmented
+              label="Alignment"
+              value={layer.align}
+              onChange={(v) => setL('align', v)}
+              options={[
+                { id: 'left', label: 'Left' },
+                { id: 'center', label: 'Center' },
+                { id: 'right', label: 'Right' },
+              ]}
+            />
+          </div>
+          {fixed.w > 0 && !many && (
+            <div className="field">
+              <span className="field-label">Place</span>
+              <div className="place-groups">
+                <div className="segmented" role="group" aria-label="Place across the board">
+                  <button type="button" title="Left margin" aria-label="Left margin" onClick={() => placeLayer('left')}><AlignLeft /></button>
+                  <button type="button" title="Middle" aria-label="Middle, across" onClick={() => placeLayer('center')}><AlignCentre /></button>
+                  <button type="button" title="Right margin" aria-label="Right margin" onClick={() => placeLayer('right')}><AlignRight /></button>
+                </div>
+                <div className="segmented" role="group" aria-label="Place up and down the board">
+                  <button type="button" title="Top margin" aria-label="Top margin" onClick={() => placeLayer('top')}><AlignTop /></button>
+                  <button type="button" title="Middle" aria-label="Middle, up and down" onClick={() => placeLayer('middle')}><AlignMiddle /></button>
+                  <button type="button" title="Bottom margin" aria-label="Bottom margin" onClick={() => placeLayer('bottom')}><AlignBottom /></button>
+                </div>
+              </div>
+            </div>
+          )}
+          {hasShape && (
+            <div className="field">
+              <span className="field-label">Arrange</span>
+              <Segmented
+                label="In front of or behind the shape"
+                value={isBehind(layer) ? 'behind' : 'front'}
+                onChange={(v) => setL('behind', v === 'behind')}
+                options={[
+                  { id: 'front', label: 'In front', title: 'Over the shape (⌘])' },
+                  { id: 'behind', label: 'Behind shape', title: 'The shape covers it (⌘[)' },
+                ]}
+              />
+            </div>
+          )}
+          {fixed.w > 0 && (
+            <>
+              <div className="field">
+                <span className="field-label">Rotate</span>
+                <Segmented
+                  label="Quick turn"
+                  value={String(layer.rotate ?? 0)}
+                  onChange={(v) => setL('rotate', Number(v))}
+                  options={[
+                    { id: '-90', label: '−90°', title: 'Reads upwards' },
+                    { id: '0', label: '0°', title: 'Upright' },
+                    { id: '90', label: '90°', title: 'Reads downwards' },
+                  ]}
+                />
+              </div>
+              <Slider label="Angle" hint="Turns around the text's centre" value={layer.rotate ?? 0} min={-180} max={180} step={1} reset={0} format={(v) => `${v}°`} onChange={(v) => setL('rotate', v)} />
+            </>
+          )}
+          <Slider label="Size" hint="In steps of 8 px" value={layer.fontSize} min={8} max={600} step={8} reset={160} format={(v) => `${v} px`} onChange={(v) => setL('fontSize', v)} />
+          <div className="field">
+            <span className="field-label">Colour</span>
+            <Swatches value={layer.fill} onChange={(v) => setL('fill', v)} label="Type colour" />
+          </div>
+          </>
+          )}
+        </Section>
+
+        <h2 className="panel-group">Shapes and photo</h2>
+            {(
+              <Section
+                title="Layout"
+                summary={LAYOUTS.find((l) => l.id === crop)?.label}
+                action={
+                  <Reset
+                    onClick={() => {
+                      setCrop('full')
+                      setBlob({ seed: 1, size: 0.9 })
+                      setWindowShape({ style: 'roam', size: 0.5, seed: 1, round: 0.5 })
+                      setHideType(true)
+                      setShapeMotion('follow')
+                      setShapeSpeed(1)
+                    }}
+                  />
+                }
+              >
+                <div className="options" role="radiogroup" aria-label="Layout">
+                  {LAYOUTS.filter((l) => photo || l.id !== 'letters').map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={crop === l.id}
+                      className={`option ${crop === l.id ? 'on' : ''}`}
+                      onClick={() => {
+                        setCrop(l.id)
+                        if (l.id === 'window') setPlaying(true)
+                      }}
+                    >
+                      <b>{photo ? l.label : l.plain}</b>
+                      <span>{photo ? l.photo : l.colour}</span>
+                    </button>
+                  ))}
+                </div>
+                {crop === 'window' && (
+                  <>
+                    <select className="select" aria-label="Window style" value={windowShape.style} onChange={(e) => setWindowShape({ ...windowShape, style: e.target.value as WindowStyle })}>
+                      {WINDOW_STYLES.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="motion-hint">{WINDOW_STYLES.find((w) => w.id === windowShape.style)?.hint}</p>
+                    <Slider label="Roundness" hint="From lively tips and droplets to a few smooth pebbles" value={windowShape.round} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, round: v })} />
+                    {windowShape.style === 'islands' && (
+                      <Slider label="Spread" hint="1 scatters the islands over the board; lower gathers them into one group that drifts around together" value={windowShape.spread ?? 1} reset={1} onChange={(v) => setWindowShape({ ...windowShape, spread: v })} />
+                    )}
+                    <Slider label={photo ? 'Amount of photo' : 'Amount of colour'} value={windowShape.size} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, size: v })} />
+                    <Slider
+                      label="Speed"
+                      note={
+                        Math.abs(timing.speed - shapeSpeed) > 0.005
+                          ? `Runs at ${timing.speed.toFixed(2)}× the type's pace so the loop closes`
+                          : `One loop is ${seconds.toFixed(1)} s`
+                      }
+                      value={shapeSpeed}
+                      min={0.25}
+                      max={3}
+                      step={0.05}
+                      reset={1}
+                      format={(v) => `${v.toFixed(2)}×`}
+                      onChange={setShapeSpeed}
+                    />
+                    <div className="field">
+                      <span className="field-label">Form {windowShape.seed}</span>
+                      <button type="button" className="btn" onClick={() => setWindowShape({ ...windowShape, seed: windowShape.seed + 1 })}>New form</button>
+                    </div>
+                  </>
+                )}
+                {crop === 'blob' && (
+                  <>
+                    <Slider label="Size" value={blob.size} min={0.3} max={2.5} step={0.01} reset={0.9} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setBlob({ ...blob, size: v })} />
+                    <div className="field">
+                      <span className="field-label">Form {blob.seed}</span>
+                      <button type="button" className="btn" onClick={() => setBlob({ ...blob, seed: blob.seed + 1 })}>New form</button>
+                    </div>
+                    <div className="field-label">Shape motion</div>
+                    <div className="chips">
+                      <button type="button" className={`chip ${shapeMotion === 'follow' ? 'on' : ''}`} onClick={() => setShapeMotion('follow')}>With type</button>
+                      {MOTIONS.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className={`chip ${shapeMotion === m.id ? 'on' : ''}`}
+                          onClick={() => {
+                            setShapeMotion(m.id)
+                            setPlaying(true)
+                          }}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                    {shapeMove !== 'off' && (
+                      <Slider
+                        label="Speed"
+                        note={
+                          Math.abs(timing.speed - shapeSpeed) > 0.005
+                            ? `Runs at ${timing.speed.toFixed(2)}× the type's pace so the loop closes`
+                            : motion !== 'off'
+                              ? `Measured against the type's pace. One loop is ${seconds.toFixed(1)} s`
+                              : `One loop is ${seconds.toFixed(1)} s`
+                        }
+                        value={shapeSpeed}
+                        min={0.25}
+                        max={3}
+                        step={0.05}
+                        reset={1}
+                        format={(v) => `${v.toFixed(2)}×`}
+                        onChange={setShapeSpeed}
+                      />
+                    )}
+                    <p className="motion-hint">
+                      {shapeMotion === 'follow'
+                        ? motion === 'off'
+                          ? 'The shape does whatever the type does. The type is still, so it is too'
+                          : `Moving with the type: ${MOTIONS.find((m) => m.id === motion)?.label}`
+                        : 'The shape moves on its own; the photo inside stays still'}
+                    </p>
+                  </>
+                )}
+                {crop === 'letters' && <p className="motion-hint">The photo shows through the type. Use big, heavy type so it reads.</p>}
+              </Section>
+            )}
+
             <Section title="Photo" summary={photo ? (photo.video ? `Video · ${secs(trim.end - trim.start)} s` : 'Photo') : 'None'}>
               {photo ? (
                 <div className="photo-row">
@@ -1323,137 +1580,6 @@ export default function App() {
               </Section>
             )}
 
-            {(
-              <Section
-                title="Layout"
-                summary={LAYOUTS.find((l) => l.id === crop)?.label}
-                action={
-                  <Reset
-                    onClick={() => {
-                      setCrop('full')
-                      setBlob({ seed: 1, size: 0.9 })
-                      setWindowShape({ style: 'roam', size: 0.5, seed: 1, round: 0.5 })
-                      setHideType(true)
-                      setShapeMotion('follow')
-                      setShapeSpeed(1)
-                    }}
-                  />
-                }
-              >
-                <div className="options" role="radiogroup" aria-label="Layout">
-                  {LAYOUTS.filter((l) => photo || l.id !== 'letters').map((l) => (
-                    <button
-                      key={l.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={crop === l.id}
-                      className={`option ${crop === l.id ? 'on' : ''}`}
-                      onClick={() => {
-                        setCrop(l.id)
-                        if (l.id === 'window') setPlaying(true)
-                      }}
-                    >
-                      <b>{photo ? l.label : l.plain}</b>
-                      <span>{photo ? l.photo : l.colour}</span>
-                    </button>
-                  ))}
-                </div>
-                {crop === 'window' && (
-                  <>
-                    <select className="select" aria-label="Window style" value={windowShape.style} onChange={(e) => setWindowShape({ ...windowShape, style: e.target.value as WindowStyle })}>
-                      {WINDOW_STYLES.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.label}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="motion-hint">{WINDOW_STYLES.find((w) => w.id === windowShape.style)?.hint}</p>
-                    <Slider label="Roundness" hint="From lively tips and droplets to a few smooth pebbles" value={windowShape.round} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, round: v })} />
-                    {windowShape.style === 'islands' && (
-                      <Slider label="Spread" hint="1 scatters the islands over the board; lower gathers them into one group that drifts around together" value={windowShape.spread ?? 1} reset={1} onChange={(v) => setWindowShape({ ...windowShape, spread: v })} />
-                    )}
-                    <Slider label={photo ? 'Amount of photo' : 'Amount of colour'} value={windowShape.size} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, size: v })} />
-                    <Slider
-                      label="Speed"
-                      note={
-                        Math.abs(timing.speed - shapeSpeed) > 0.005
-                          ? `Runs at ${timing.speed.toFixed(2)}× the type's pace so the loop closes`
-                          : `One loop is ${seconds.toFixed(1)} s`
-                      }
-                      value={shapeSpeed}
-                      min={0.25}
-                      max={3}
-                      step={0.05}
-                      reset={1}
-                      format={(v) => `${v.toFixed(2)}×`}
-                      onChange={setShapeSpeed}
-                    />
-                    <div className="field">
-                      <span className="field-label">Form {windowShape.seed}</span>
-                      <button type="button" className="btn" onClick={() => setWindowShape({ ...windowShape, seed: windowShape.seed + 1 })}>New form</button>
-                    </div>
-                    <label className="check">
-                      <input type="checkbox" checked={hideType} onChange={(e) => setHideType(e.target.checked)} />
-                      The moving shape hides the type
-                    </label>
-                  </>
-                )}
-                {crop === 'blob' && (
-                  <>
-                    <Slider label="Size" value={blob.size} min={0.3} max={2.5} step={0.01} reset={0.9} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setBlob({ ...blob, size: v })} />
-                    <div className="field">
-                      <span className="field-label">Form {blob.seed}</span>
-                      <button type="button" className="btn" onClick={() => setBlob({ ...blob, seed: blob.seed + 1 })}>New form</button>
-                    </div>
-                    <div className="field-label">Shape motion</div>
-                    <div className="chips">
-                      <button type="button" className={`chip ${shapeMotion === 'follow' ? 'on' : ''}`} onClick={() => setShapeMotion('follow')}>With type</button>
-                      {MOTIONS.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          className={`chip ${shapeMotion === m.id ? 'on' : ''}`}
-                          onClick={() => {
-                            setShapeMotion(m.id)
-                            setPlaying(true)
-                          }}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
-                    </div>
-                    {shapeMove !== 'off' && (
-                      <Slider
-                        label="Speed"
-                        note={
-                          Math.abs(timing.speed - shapeSpeed) > 0.005
-                            ? `Runs at ${timing.speed.toFixed(2)}× the type's pace so the loop closes`
-                            : motion !== 'off'
-                              ? `Measured against the type's pace. One loop is ${seconds.toFixed(1)} s`
-                              : `One loop is ${seconds.toFixed(1)} s`
-                        }
-                        value={shapeSpeed}
-                        min={0.25}
-                        max={3}
-                        step={0.05}
-                        reset={1}
-                        format={(v) => `${v.toFixed(2)}×`}
-                        onChange={setShapeSpeed}
-                      />
-                    )}
-                    <p className="motion-hint">
-                      {shapeMotion === 'follow'
-                        ? motion === 'off'
-                          ? 'The shape does whatever the type does. The type is still, so it is too'
-                          : `Moving with the type: ${MOTIONS.find((m) => m.id === motion)?.label}`
-                        : 'The shape moves on its own; the photo inside stays still'}
-                    </p>
-                  </>
-                )}
-                {crop === 'letters' && <p className="motion-hint">The photo shows through the type. Use big, heavy type so it reads.</p>}
-              </Section>
-            )}
-
             {photo && fx && crop === 'full' && look === 'map' && (
               <Section
                 title="Photo effect"
@@ -1522,7 +1648,7 @@ export default function App() {
 
             {photo && (
               <Section
-                title="Colour"
+                title="Photo colour"
                 summary={look === 'cut' ? 'Clay cut' : gmap.enabled ? (RAMPS.find((r) => r.shadow === gmap.shadow && r.highlight === gmap.highlight)?.label ?? 'Custom') : 'Off'}
                 action={
                   <span className="actions">
@@ -1617,129 +1743,6 @@ export default function App() {
                 )}
               </Section>
             )}
-          </>
-        )}
-
-        {tab === 'type' && (
-        <>
-
-        <Section
-          title="Text"
-          summary={fixed.w ? `${layers.length} ${layers.length === 1 ? 'text' : 'texts'}` : layers[0].text.split('\n')[0]}
-        >
-          {fixed.w > 0 ? (
-            <div className="layers" role="listbox" aria-multiselectable="true" aria-label="Text layers" title="Shift or ⌘ click to select more than one">
-              {layers.map((l) => (
-                <button key={l.id} type="button" role="option" aria-selected={isChosen(l.id)} className={`layer ${isChosen(l.id) ? 'on' : ''}`} onClick={(e) => pick(l.id, e.shiftKey || e.metaKey || e.ctrlKey)}>
-                  <span className="layer-name">{l.text.split('\n')[0].trim() || 'Empty'}</span>
-                  <span className="layer-kind">{l.style === 'clay' ? 'Clay' : 'Plain'}</span>
-                </button>
-              ))}
-              <div className="list-bar">
-                <IconButton label="Add text (T)" onClick={addLayer}>
-                  <Plus />
-                </IconButton>
-                <IconButton label={many ? 'Delete the selected texts (⌫)' : 'Delete this text (⌫)'} onClick={deleteLayer} disabled={none || layers.length < 2 || chosen.length >= layers.length}>
-                  <Minus />
-                </IconButton>
-                <button type="button" className="link" title="⌘A" onClick={() => setSelection(layers.map((l) => l.id))} disabled={chosen.length === layers.length}>
-                  Select All
-                </button>
-              </div>
-            </div>
-          ) : (
-            layers.length > 1 && <p className="motion-hint">Fit shows only the first text. Pick a board size to see all {layers.length}.</p>
-          )}
-          {none ? (
-            <p className="motion-hint">Pick a text to edit it, here or on the board. Esc or a click on the empty board lets go again.</p>
-          ) : many ? (
-            <p className="motion-hint">{chosen.length} texts selected. Style, size, alignment and colour change for all of them.</p>
-          ) : (
-          <textarea
-            className="text-input"
-            value={layer.text}
-            spellCheck={false}
-            rows={3}
-            aria-label="Text"
-            onChange={(e) => setL('text', e.target.value)}
-          />
-          )}
-          {!fixed.w && <p className="motion-hint">Pick a board size to add more text</p>}
-          {!none && (
-          <>
-          <div className="field">
-            <span className="field-label">Style</span>
-            <Segmented
-              label="Type style"
-              value={layer.style}
-              onChange={(v) => setL('style', v)}
-              options={[
-                { id: 'clay', label: 'Clay' },
-                { id: 'plain', label: 'Plain' },
-              ]}
-            />
-          </div>
-          {layer.style === 'plain' && (
-            <Slider label="Line height" hint="Open it up for longer text" value={layer.lineHeight} min={0.8} max={1.2} step={0.05} reset={PLAIN_TYPE.lineHeight} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setL('lineHeight', v)} />
-          )}
-          <div className="field">
-            <span className="field-label">Align</span>
-            <Segmented
-              label="Alignment"
-              value={layer.align}
-              onChange={(v) => setL('align', v)}
-              options={[
-                { id: 'left', label: 'Left' },
-                { id: 'center', label: 'Center' },
-                { id: 'right', label: 'Right' },
-              ]}
-            />
-          </div>
-          {fixed.w > 0 && !many && (
-            <div className="field">
-              <span className="field-label">Place</span>
-              <div className="place-groups">
-                <div className="segmented" role="group" aria-label="Place across the board">
-                  <button type="button" title="Left margin" aria-label="Left margin" onClick={() => placeLayer('left')}><AlignLeft /></button>
-                  <button type="button" title="Middle" aria-label="Middle, across" onClick={() => placeLayer('center')}><AlignCentre /></button>
-                  <button type="button" title="Right margin" aria-label="Right margin" onClick={() => placeLayer('right')}><AlignRight /></button>
-                </div>
-                <div className="segmented" role="group" aria-label="Place up and down the board">
-                  <button type="button" title="Top margin" aria-label="Top margin" onClick={() => placeLayer('top')}><AlignTop /></button>
-                  <button type="button" title="Middle" aria-label="Middle, up and down" onClick={() => placeLayer('middle')}><AlignMiddle /></button>
-                  <button type="button" title="Bottom margin" aria-label="Bottom margin" onClick={() => placeLayer('bottom')}><AlignBottom /></button>
-                </div>
-              </div>
-            </div>
-          )}
-          {fixed.w > 0 && (
-            <>
-              <div className="field">
-                <span className="field-label">Rotate</span>
-                <Segmented
-                  label="Quick turn"
-                  value={String(layer.rotate ?? 0)}
-                  onChange={(v) => setL('rotate', Number(v))}
-                  options={[
-                    { id: '-90', label: '−90°', title: 'Reads upwards' },
-                    { id: '0', label: '0°', title: 'Upright' },
-                    { id: '90', label: '90°', title: 'Reads downwards' },
-                  ]}
-                />
-              </div>
-              <Slider label="Angle" hint="Turns around the text's centre" value={layer.rotate ?? 0} min={-180} max={180} step={1} reset={0} format={(v) => `${v}°`} onChange={(v) => setL('rotate', v)} />
-            </>
-          )}
-          <Slider label="Size" hint="In steps of 8 px" value={layer.fontSize} min={8} max={600} step={8} reset={160} format={(v) => `${v} px`} onChange={(v) => setL('fontSize', v)} />
-          <div className="field">
-            <span className="field-label">Colour</span>
-            <Swatches value={layer.fill} onChange={(v) => setL('fill', v)} label="Type colour" />
-          </div>
-          </>
-          )}
-        </Section>
-        </>
-        )}
 
         </Panel>
       </aside>
@@ -1759,7 +1762,7 @@ export default function App() {
           </div>
         ) : out ? (
           <Stage
-            paints={out.paints}
+            paints={textOf(out)}
             textShown={!lettersOnly}
             loops={out.loops}
             source={out.source}
@@ -1774,6 +1777,8 @@ export default function App() {
             onSelect={pick}
             onClear={clear}
             onMove={moveLayer}
+            onResize={(id, fontSize, x, y) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, fontSize, x, y } : l)))}
+            onRotate={(id, rotate) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, rotate } : l)))}
             snaps={snaps}
             grid={guides.grid ? lines : null}
             safe={guides.safe && story ? SAFE_FRAMES : null}
@@ -2053,7 +2058,7 @@ function ColourSummary({ colours }: { colours: string[] }) {
 function BoardPicker({ value, onChange }: { value: BoardId; onChange: (v: BoardId) => void }) {
   const groups = [...new Set(BOARDS.map((b) => b.group))]
   return (
-    <div className="boards" role="radiogroup" aria-label="Board shape">
+    <div className="boards" role="radiogroup" aria-label="Artboard shape">
       {groups.map((g) => (
         <div key={g} className="board-group">
           <span className="board-group-label">{g}</span>

@@ -44,6 +44,8 @@ export function clipData(clip: TypeClip, frame: Frame): string {
 export interface TextPaint {
   loops: BezierLoop[]
   fill: string
+  /** Behind the shape: only shows where the type clip lets it. Type in front ignores the clip. */
+  behind?: boolean
 }
 
 /** A shape filled with a flat colour, used in place of a photo. */
@@ -71,8 +73,9 @@ export function svgDocument(text: TextPaint[], frame: Frame, background: string 
     body += `${clip}\n  <image width="${w}" height="${h}" preserveAspectRatio="none"${image.clip ? ' clip-path="url(#crop)"' : ''} href="${image.href}"/>`
   }
   if (flat) body += `\n  <path fill="${flat.fill}" d="${pathData(flat.loops, frame)}"/>`
-  if (text.length && typeClip) body += `\n  <clipPath id="hide"><path clip-rule="evenodd" d="${clipData(typeClip, frame)}"/></clipPath>`
-  for (const t of text) body += `\n  <path fill="${t.fill}"${typeClip ? ' clip-path="url(#hide)"' : ''} d="${pathData(t.loops, frame)}"/>`
+  const hidden = !!typeClip && text.some((t) => t.behind)
+  if (hidden) body += `\n  <clipPath id="hide"><path clip-rule="evenodd" d="${clipData(typeClip!, frame)}"/></clipPath>`
+  for (const t of text) body += `\n  <path fill="${t.fill}"${hidden && t.behind ? ' clip-path="url(#hide)"' : ''} d="${pathData(t.loops, frame)}"/>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}
 </svg>
 `

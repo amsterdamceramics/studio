@@ -33,13 +33,14 @@ export function drawToCanvas(
     ctx.clearRect(0, 0, w, h)
   }
   if (!text.length) return
-  ctx.save()
-  if (typeClip) ctx.clip(new Path2D(clipData(typeClip, frame)), 'evenodd')
+  const hide = typeClip ? new Path2D(clipData(typeClip, frame)) : null
   for (const t of text) {
+    ctx.save()
+    if (hide && t.behind) ctx.clip(hide, 'evenodd')
     ctx.fillStyle = t.fill
     ctx.fill(new Path2D(pathData(t.loops, frame)))
+    ctx.restore()
   }
-  ctx.restore()
 }
 
 export function pngBlob(
@@ -96,13 +97,11 @@ export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, imag
   if (bg && !(image && !image.clip)) c += `${rgb(bg)} rg\n0 0 ${n(w)} ${n(h)} re\nf\n`
   if (image) c += `q\n${image.clip ? `${path(image.clip)}W n\n` : ''}${n(w)} 0 0 ${n(h)} 0 0 cm\n/Im0 Do\nQ\n`
   if (flat) c += `${rgb(flat.fill)} rg\n${path(flat.loops)}f\n`
-  const paints = text.map((t) => `${rgb(t.fill)} rg\n${path(t.loops)}f\n`).join('')
-  if (paints && typeClip) {
-    // Even-odd clip: for an inverse clip the board rectangle goes in first, so the outlines become holes.
-    const board = typeClip.inverse ? `0 0 ${n(w)} ${n(h)} re\n` : ''
-    c += `q\n${board}${path(typeClip.loops)}W* n\n${paints}Q\n`
-  } else {
-    c += paints
+  // Even-odd clip: for an inverse clip the board rectangle goes in first, so the outlines become holes.
+  const hide = typeClip ? `${typeClip.inverse ? `0 0 ${n(w)} ${n(h)} re\n` : ''}${path(typeClip.loops)}W* n\n` : ''
+  for (const t of text) {
+    const paint = `${rgb(t.fill)} rg\n${path(t.loops)}f\n`
+    c += hide && t.behind ? `q\n${hide}${paint}Q\n` : paint
   }
 
   const enc = new TextEncoder()

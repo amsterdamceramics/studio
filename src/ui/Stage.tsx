@@ -13,7 +13,7 @@ type Box = TextBox
 
 interface Props {
   /** Each text layer's outlines and colour. */
-  paints: { id: number; loops: BezierLoop[]; fill: string }[]
+  paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean }[]
   /** False when the type is only the photo's crop and has no colour of its own. */
   textShown: boolean
   /** Every layer's outlines together, for the outline and points views. */
@@ -37,6 +37,10 @@ interface Props {
   /** A click on the empty board lets go of the selection. */
   onClear: () => void
   onMove: (id: number, x: number, y: number) => void
+  /** Corner handles: a new size (steps of 8 px) and the place that keeps the opposite corner still. */
+  onResize: (id: number, fontSize: number, x: number, y: number) => void
+  /** Dragging just outside a corner turns the text, in whole degrees; shift snaps to 15°. */
+  onRotate: (id: number, deg: number) => void
   /** Lines a dragged box's edges and middle snap to, in board pixels. */
   snaps: { x: number[]; y: number[] }
   /** Column and row bands to draw, when the grid is shown. */
@@ -44,6 +48,13 @@ interface Props {
   /** Labelled frames for where a reel is cropped or covered elsewhere on Instagram, in board pixels. */
   safe: { id: string; label: string; x: number; y: number; w: number; h: number; colour: string }[] | null
 }
+
+/** Figma's selection blue: it reads on every brand colour, which the acid ring did not. */
+const PICK = '#0D99FF'
+/** A curved double arrow, the usual rotate cursor. */
+const ROTATE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M6 15a7 7 0 0 1 9-9" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M6 15a7 7 0 0 1 9-9" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round"/><path d="M3 12.5l3 3.5 3-3.5M12.5 3l3.5 3-3.5 3" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+)}") 12 12, alias`
 
 /** How close, in screen pixels, an edge has to come before it snaps. */
 const SNAP = 6
@@ -56,8 +67,9 @@ function snapTo(edges: number[], lines: number[], reach: number) {
 }
 
 /** The artboard: live vector paths over the photo. Selection, grid and safe area are drawn here only and never export. */
-export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, view, boxes, selected, editable, onSelect, onClear, onMove, snaps, grid, safe }: Props) {
+export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, view, boxes, selected, editable, onSelect, onClear, onMove, onResize, onRotate, snaps, grid, safe }: Props) {
   const host = useRef<HTMLDivElement>(null)
+  const svg = useRef<SVGSVGElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -84,7 +96,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
   // Overlay marks are sized in screen pixels, whatever the zoom.
   const px = 1 / zoom
 
-  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, d: pathData(p.loops, frame) })), [paints, frame])
+  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, behind: p.behind, d: pathData(p.loops, frame) })), [paints, frame])
   const all = useMemo(() => (view.outline || view.points ? pathData(loops, frame) : ''), [loops, frame, view.outline, view.points])
   const ghost = useMemo(() => (view.ghost ? pathData(source, frame) : ''), [source, frame, view.ghost])
 
@@ -156,6 +168,66 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
     setSnapped({ x: null, y: null })
   }
 
+  // Corner handles and the rotate zones just outside them, for the one selected text.
+  const pointAt = (e: PointerEvent<Element>) => {
+    const r = svg.current!.getBoundingClientRect()
+    return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom }
+  }
+  const handle = useRef<{ kind: 'scale' | 'turn'; box: Box; corner: number; start: { x: number; y: number } } | null>(null)
+  const corners = (b: Box) => {
+    const a = ((b.rotate ?? 0) * Math.PI) / 180
+    const cx = b.x + b.w / 2
+    const cy = b.y + b.h / 2
+    return [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([sx, sy]) => {
+      const dx = (sx * b.w) / 2
+      const dy = (sy * b.h) / 2
+      return { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a), sx, sy }
+    })
+  }
+  const grab = (e: PointerEvent<SVGElement>, kind: 'scale' | 'turn', box: Box, corner: number) => {
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    handle.current = { kind, box, corner, start: pointAt(e) }
+  }
+  const pull = (e: PointerEvent<SVGElement>) => {
+    const h = handle.current
+    if (!h) return
+    const p = pointAt(e)
+    const b = h.box
+    const cx = b.x + b.w / 2
+    const cy = b.y + b.h / 2
+    if (h.kind === 'turn') {
+      const a0 = Math.atan2(h.start.y - cy, h.start.x - cx)
+      const a1 = Math.atan2(p.y - cy, p.x - cx)
+      let deg = (b.rotate ?? 0) + ((a1 - a0) * 180) / Math.PI
+      deg = e.shiftKey ? Math.round(deg / 15) * 15 : Math.round(deg)
+      deg = ((((deg + 180) % 360) + 360) % 360) - 180
+      onRotate(b.id, deg)
+      return
+    }
+    // Scale about the opposite corner, in whole steps of 8 px.
+    const cs = corners(b)
+    const anchor = cs[(h.corner + 2) % 4]
+    const from = Math.hypot(cs[h.corner].x - anchor.x, cs[h.corner].y - anchor.y)
+    const to = Math.hypot(p.x - anchor.x, p.y - anchor.y)
+    const fs = b.fontSize ?? 0
+    if (!fs || !from) return
+    const size = Math.max(8, Math.round((fs * to) / from / 8) * 8)
+    const k = size / fs
+    const ncx = anchor.x + (cx - anchor.x) * k
+    const ncy = anchor.y + (cy - anchor.y) * k
+    onResize(b.id, size, Math.round(ncx - (b.w * k) / 2), Math.round(ncy - (b.h * k) / 2))
+  }
+  const release = () => {
+    handle.current = null
+  }
+  const only = selected.length === 1 ? boxes.find((b) => b.id === selected[0]) : undefined
+
   return (
     <div
       ref={host}
@@ -170,6 +242,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
           width={w * zoom}
           height={h * zoom}
           viewBox={`0 0 ${w} ${h}`}
+          ref={svg}
           role="img"
           aria-label="Generated typography preview"
           onPointerDown={(e) => {
@@ -185,7 +258,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
           {view.outline || view.points ? (
             <path d={all} fill="none" stroke={ink} strokeWidth={px} />
           ) : (
-            textShown && ds.map((p) => <path key={p.id} clipPath={typeClip ? 'url(#type-hide)' : undefined} d={p.d} fill={p.fill} fillRule="nonzero" />)
+            textShown && ds.map((p) => <path key={p.id} clipPath={typeClip && p.behind ? 'url(#type-hide)' : undefined} d={p.d} fill={p.fill} fillRule="nonzero" />)
           )}
           {marks && (
             <>
@@ -234,7 +307,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
                 height={b.h}
                 transform={b.rotate ? `rotate(${b.rotate} ${b.x + b.w / 2} ${b.y + b.h / 2})` : undefined}
                 fill="transparent"
-                stroke={selected.includes(b.id) ? '#C7FF00' : 'none'}
+                stroke={selected.includes(b.id) ? PICK : undefined}
                 strokeWidth={px * 1.5}
                 onPointerDown={(e) => down(e, b)}
                 onPointerMove={move}
@@ -242,6 +315,45 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
                 onPointerCancel={up}
               />
             ))}
+          {editable && only && (
+            <g transform={only.rotate ? `rotate(${only.rotate} ${only.x + only.w / 2} ${only.y + only.h / 2})` : undefined}>
+              {[
+                [only.x, only.y],
+                [only.x + only.w, only.y],
+                [only.x + only.w, only.y + only.h],
+                [only.x, only.y + only.h],
+              ].map(([x, y], i) => (
+                <g key={i}>
+                  {/* The rotate zone sits under the handle and reaches out past the corner, as in Figma. */}
+                  <circle
+                    cx={x + (i === 1 || i === 2 ? 8 : -8) * px}
+                    cy={y + (i >= 2 ? 8 : -8) * px}
+                    r={14 * px}
+                    fill="transparent"
+                    style={{ cursor: ROTATE_CURSOR }}
+                    onPointerDown={(e) => grab(e, 'turn', only, i)}
+                    onPointerMove={pull}
+                    onPointerUp={release}
+                    onPointerCancel={release}
+                  />
+                  <rect
+                    x={x - 4 * px}
+                    y={y - 4 * px}
+                    width={8 * px}
+                    height={8 * px}
+                    fill="#fff"
+                    stroke={PICK}
+                    strokeWidth={px * 1.5}
+                    style={{ cursor: i % 2 === 0 ? 'nwse-resize' : 'nesw-resize' }}
+                    onPointerDown={(e) => grab(e, 'scale', only, i)}
+                    onPointerMove={pull}
+                    onPointerUp={release}
+                    onPointerCancel={release}
+                  />
+                </g>
+              ))}
+            </g>
+          )}
           {snapped.x !== null && <line x1={snapped.x} x2={snapped.x} y1={0} y2={h} stroke="#ff4d8d" strokeWidth={px} pointerEvents="none" />}
           {snapped.y !== null && <line x1={0} x2={w} y1={snapped.y} y2={snapped.y} stroke="#ff4d8d" strokeWidth={px} pointerEvents="none" />}
         </svg>

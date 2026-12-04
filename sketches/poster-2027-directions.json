@@ -3,1038 +3,8 @@
  "version": 1,
  "sketches": [
   {
-   "id": "p1",
+   "id": "s1",
    "name": "Sketch 1",
-   "design": {
-    "type": {
-     "board": "iso",
-     "padding": 0.35
-    },
-    "grid": {
-     "columns": 5,
-     "side": 80,
-     "rows": 10,
-     "top": 124,
-     "gutter": 20
-    },
-    "params": {
-     "softness": 0.5,
-     "blob": 0.25,
-     "mergeDistance": 0,
-     "mergeStrength": 0,
-     "noise": 0,
-     "counterProtection": 0,
-     "edgeSmoothness": 0.3,
-     "seed": 1
-    },
-    "background": "#C7FF00",
-    "transparent": false,
-    "motion": "off",
-    "typeSpeed": 1,
-    "restBy": {},
-    "gmap": {
-     "enabled": true,
-     "shadow": "#968FC1",
-     "highlight": "#FBFAFC",
-     "contrast": 0,
-     "brightness": 0
-    },
-    "look": "map",
-    "cut": {
-     "softness": 0.5,
-     "level": 0.5,
-     "detail": 0,
-     "light": false
-    },
-    "place": {
-     "zoom": 1,
-     "x": 0,
-     "y": 0
-    },
-    "crop": "full",
-    "blob": {
-     "seed": 1,
-     "size": 0.9
-    },
-    "windowShape": {
-     "style": "roam",
-     "size": 0.5,
-     "seed": 1,
-     "round": 0.5
-    },
-    "hideType": false,
-    "shapeFill": "#968FC1",
-    "shapeMotion": "follow",
-    "shapeSpeed": 1,
-    "effect": "off",
-    "fxTune": {},
-    "fxSeed": 1,
-    "swapTo": "clay",
-    "layers": [
-     {
-      "text": "amsterdam\nceramics",
-      "style": "clay",
-      "fontSize": 184,
-      "align": "left",
-      "lineHeight": 0.8,
-      "fill": "#000000",
-      "x": 80,
-      "y": 560,
-      "id": 1
-     },
-     {
-      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 124,
-      "id": 2
-     },
-     {
-      "text": "amsterdamceramics.com",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 124,
-      "id": 3
-     },
-     {
-      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 1292,
-      "id": 4
-     },
-     {
-      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 1292,
-      "id": 5
-     }
-    ]
-   }
-  },
-  {
-   "id": "p2",
-   "name": "Sketch 2",
-   "design": {
-    "type": {
-     "board": "iso",
-     "padding": 0.35
-    },
-    "grid": {
-     "columns": 5,
-     "side": 80,
-     "rows": 10,
-     "top": 124,
-     "gutter": 20
-    },
-    "params": {
-     "softness": 0.5,
-     "blob": 0.25,
-     "mergeDistance": 0,
-     "mergeStrength": 0,
-     "noise": 0,
-     "counterProtection": 0,
-     "edgeSmoothness": 0.3,
-     "seed": 1
-    },
-    "background": "#968FC1",
-    "transparent": false,
-    "motion": "off",
-    "typeSpeed": 1,
-    "restBy": {},
-    "gmap": {
-     "enabled": true,
-     "shadow": "#968FC1",
-     "highlight": "#FBFAFC",
-     "contrast": 0,
-     "brightness": 0
-    },
-    "look": "map",
-    "cut": {
-     "softness": 0.5,
-     "level": 0.5,
-     "detail": 0,
-     "light": false
-    },
-    "place": {
-     "zoom": 1,
-     "x": 0,
-     "y": 0
-    },
-    "crop": "full",
-    "blob": {
-     "seed": 1,
-     "size": 0.9
-    },
-    "windowShape": {
-     "style": "roam",
-     "size": 0.5,
-     "seed": 1,
-     "round": 0.5
-    },
-    "hideType": false,
-    "shapeFill": "#968FC1",
-    "shapeMotion": "follow",
-    "shapeSpeed": 1,
-    "effect": "off",
-    "fxTune": {},
-    "fxSeed": 1,
-    "swapTo": "clay",
-    "layers": [
-     {
-      "text": "amster\ndam\ncera\nmics",
-      "style": "clay",
-      "fontSize": 256,
-      "align": "left",
-      "lineHeight": 0.8,
-      "fill": "#C7FF00",
-      "x": 80,
-      "y": 264,
-      "id": 1
-     },
-     {
-      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 124,
-      "id": 2
-     },
-     {
-      "text": "amsterdamceramics.com",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 124,
-      "id": 3
-     },
-     {
-      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 1292,
-      "id": 4
-     },
-     {
-      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 1292,
-      "id": 5
-     }
-    ]
-   }
-  },
-  {
-   "id": "p3",
-   "name": "Sketch 3",
-   "design": {
-    "type": {
-     "board": "iso",
-     "padding": 0.35
-    },
-    "grid": {
-     "columns": 5,
-     "side": 80,
-     "rows": 10,
-     "top": 124,
-     "gutter": 20
-    },
-    "params": {
-     "softness": 0.5,
-     "blob": 0.25,
-     "mergeDistance": 0,
-     "mergeStrength": 0,
-     "noise": 0,
-     "counterProtection": 0,
-     "edgeSmoothness": 0.3,
-     "seed": 1
-    },
-    "background": "#968FC1",
-    "transparent": false,
-    "motion": "off",
-    "typeSpeed": 1,
-    "restBy": {},
-    "gmap": {
-     "enabled": true,
-     "shadow": "#968FC1",
-     "highlight": "#FBFAFC",
-     "contrast": 0,
-     "brightness": 0
-    },
-    "look": "map",
-    "cut": {
-     "softness": 0.5,
-     "level": 0.5,
-     "detail": 0,
-     "light": false
-    },
-    "place": {
-     "zoom": 1,
-     "x": 0,
-     "y": 0
-    },
-    "crop": "blob",
-    "blob": {
-     "seed": 3,
-     "size": 0.9
-    },
-    "windowShape": {
-     "style": "roam",
-     "size": 0.5,
-     "seed": 1,
-     "round": 0.5
-    },
-    "hideType": false,
-    "shapeFill": "#C7FF00",
-    "shapeMotion": "follow",
-    "shapeSpeed": 1,
-    "effect": "off",
-    "fxTune": {},
-    "fxSeed": 1,
-    "swapTo": "clay",
-    "layers": [
-     {
-      "text": "amsterdam\nceramics",
-      "style": "clay",
-      "fontSize": 184,
-      "align": "left",
-      "lineHeight": 0.8,
-      "fill": "#000000",
-      "x": 80,
-      "y": 600,
-      "id": 1
-     },
-     {
-      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 124,
-      "id": 2
-     },
-     {
-      "text": "amsterdamceramics.com",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 124,
-      "id": 3
-     },
-     {
-      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 1292,
-      "id": 4
-     },
-     {
-      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 1292,
-      "id": 5
-     }
-    ]
-   }
-  },
-  {
-   "id": "p4",
-   "name": "Sketch 4",
-   "design": {
-    "type": {
-     "board": "iso",
-     "padding": 0.35
-    },
-    "grid": {
-     "columns": 5,
-     "side": 80,
-     "rows": 10,
-     "top": 124,
-     "gutter": 20
-    },
-    "params": {
-     "softness": 0.5,
-     "blob": 0.25,
-     "mergeDistance": 0,
-     "mergeStrength": 0,
-     "noise": 0,
-     "counterProtection": 0,
-     "edgeSmoothness": 0.3,
-     "seed": 1
-    },
-    "background": "#000000",
-    "transparent": false,
-    "motion": "off",
-    "typeSpeed": 1,
-    "restBy": {},
-    "gmap": {
-     "enabled": true,
-     "shadow": "#968FC1",
-     "highlight": "#FBFAFC",
-     "contrast": 0,
-     "brightness": 0
-    },
-    "look": "map",
-    "cut": {
-     "softness": 0.5,
-     "level": 0.5,
-     "detail": 0,
-     "light": false
-    },
-    "place": {
-     "zoom": 1,
-     "x": 0,
-     "y": 0
-    },
-    "crop": "window",
-    "blob": {
-     "seed": 1,
-     "size": 0.9
-    },
-    "windowShape": {
-     "style": "islands",
-     "size": 0.5,
-     "seed": 2,
-     "round": 0.7,
-     "spread": 0.5
-    },
-    "hideType": false,
-    "shapeFill": "#C7FF00",
-    "shapeMotion": "follow",
-    "shapeSpeed": 1,
-    "effect": "off",
-    "fxTune": {},
-    "fxSeed": 1,
-    "swapTo": "clay",
-    "layers": [
-     {
-      "text": "amsterdam\nceramics",
-      "style": "clay",
-      "fontSize": 184,
-      "align": "left",
-      "lineHeight": 0.8,
-      "fill": "#C7FF00",
-      "x": 80,
-      "y": 600,
-      "id": 1
-     },
-     {
-      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#C7FF00",
-      "x": 80,
-      "y": 124,
-      "id": 2
-     },
-     {
-      "text": "amsterdamceramics.com",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#C7FF00",
-      "x": 644,
-      "y": 124,
-      "id": 3
-     },
-     {
-      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#C7FF00",
-      "x": 80,
-      "y": 1292,
-      "id": 4
-     },
-     {
-      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#C7FF00",
-      "x": 644,
-      "y": 1292,
-      "id": 5
-     }
-    ]
-   }
-  },
-  {
-   "id": "p5",
-   "name": "Sketch 5",
-   "design": {
-    "type": {
-     "board": "iso",
-     "padding": 0.35
-    },
-    "grid": {
-     "columns": 5,
-     "side": 80,
-     "rows": 10,
-     "top": 124,
-     "gutter": 20
-    },
-    "params": {
-     "softness": 0.5,
-     "blob": 0.25,
-     "mergeDistance": 0,
-     "mergeStrength": 0,
-     "noise": 0,
-     "counterProtection": 0,
-     "edgeSmoothness": 0.3,
-     "seed": 1
-    },
-    "background": "#968FC1",
-    "transparent": false,
-    "motion": "off",
-    "typeSpeed": 1,
-    "restBy": {},
-    "gmap": {
-     "enabled": true,
-     "shadow": "#968FC1",
-     "highlight": "#FBFAFC",
-     "contrast": 0,
-     "brightness": 0
-    },
-    "look": "map",
-    "cut": {
-     "softness": 0.5,
-     "level": 0.5,
-     "detail": 0,
-     "light": false
-    },
-    "place": {
-     "zoom": 1,
-     "x": 0,
-     "y": 0
-    },
-    "crop": "window",
-    "blob": {
-     "seed": 1,
-     "size": 0.9
-    },
-    "windowShape": {
-     "style": "islands",
-     "size": 0.45,
-     "seed": 4,
-     "round": 0.7,
-     "spread": 0.3
-    },
-    "hideType": false,
-    "shapeFill": "#C7FF00",
-    "shapeMotion": "follow",
-    "shapeSpeed": 1,
-    "effect": "off",
-    "fxTune": {},
-    "fxSeed": 1,
-    "swapTo": "clay",
-    "layers": [
-     {
-      "text": "amsterdam\nceramics",
-      "style": "clay",
-      "fontSize": 184,
-      "align": "left",
-      "lineHeight": 0.8,
-      "fill": "#000000",
-      "x": 80,
-      "y": 600,
-      "id": 1
-     },
-     {
-      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 124,
-      "id": 2
-     },
-     {
-      "text": "amsterdamceramics.com",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 124,
-      "id": 3
-     },
-     {
-      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 1292,
-      "id": 4
-     },
-     {
-      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 1292,
-      "id": 5
-     }
-    ]
-   }
-  },
-  {
-   "id": "p6",
-   "name": "Sketch 6",
-   "design": {
-    "type": {
-     "board": "iso",
-     "padding": 0.35
-    },
-    "grid": {
-     "columns": 5,
-     "side": 80,
-     "rows": 10,
-     "top": 124,
-     "gutter": 20
-    },
-    "params": {
-     "softness": 0.5,
-     "blob": 0.25,
-     "mergeDistance": 0,
-     "mergeStrength": 0,
-     "noise": 0,
-     "counterProtection": 0,
-     "edgeSmoothness": 0.3,
-     "seed": 1
-    },
-    "background": "#FFFFFF",
-    "transparent": false,
-    "motion": "off",
-    "typeSpeed": 1,
-    "restBy": {},
-    "gmap": {
-     "enabled": true,
-     "shadow": "#968FC1",
-     "highlight": "#FBFAFC",
-     "contrast": 0,
-     "brightness": 0
-    },
-    "look": "map",
-    "cut": {
-     "softness": 0.5,
-     "level": 0.5,
-     "detail": 0,
-     "light": false
-    },
-    "place": {
-     "zoom": 1,
-     "x": 0,
-     "y": 0
-    },
-    "crop": "blob",
-    "blob": {
-     "seed": 7,
-     "size": 0.95
-    },
-    "windowShape": {
-     "style": "roam",
-     "size": 0.5,
-     "seed": 1,
-     "round": 0.5
-    },
-    "hideType": false,
-    "shapeFill": "#C7FF00",
-    "shapeMotion": "follow",
-    "shapeSpeed": 1,
-    "effect": "off",
-    "fxTune": {},
-    "fxSeed": 1,
-    "swapTo": "clay",
-    "layers": [
-     {
-      "text": "amster\ndam\ncera\nmics",
-      "style": "clay",
-      "fontSize": 256,
-      "align": "left",
-      "lineHeight": 0.8,
-      "fill": "#000000",
-      "x": 80,
-      "y": 264,
-      "id": 1
-     },
-     {
-      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 124,
-      "id": 2
-     },
-     {
-      "text": "amsterdamceramics.com",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 124,
-      "id": 3
-     },
-     {
-      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 1292,
-      "id": 4
-     },
-     {
-      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 1292,
-      "id": 5
-     }
-    ]
-   }
-  },
-  {
-   "id": "p7",
-   "name": "Sketch 7",
-   "design": {
-    "type": {
-     "board": "iso",
-     "padding": 0.35
-    },
-    "grid": {
-     "columns": 5,
-     "side": 80,
-     "rows": 10,
-     "top": 124,
-     "gutter": 20
-    },
-    "params": {
-     "softness": 0.5,
-     "blob": 0.25,
-     "mergeDistance": 0,
-     "mergeStrength": 0,
-     "noise": 0,
-     "counterProtection": 0,
-     "edgeSmoothness": 0.3,
-     "seed": 1
-    },
-    "background": "#C7FF00",
-    "transparent": false,
-    "motion": "off",
-    "typeSpeed": 1,
-    "restBy": {},
-    "gmap": {
-     "enabled": true,
-     "shadow": "#968FC1",
-     "highlight": "#FBFAFC",
-     "contrast": 0,
-     "brightness": 0
-    },
-    "look": "map",
-    "cut": {
-     "softness": 0.5,
-     "level": 0.5,
-     "detail": 0,
-     "light": false
-    },
-    "place": {
-     "zoom": 1,
-     "x": 0,
-     "y": 0
-    },
-    "crop": "full",
-    "blob": {
-     "seed": 1,
-     "size": 0.9
-    },
-    "windowShape": {
-     "style": "roam",
-     "size": 0.5,
-     "seed": 1,
-     "round": 0.5
-    },
-    "hideType": false,
-    "shapeFill": "#968FC1",
-    "shapeMotion": "follow",
-    "shapeSpeed": 1,
-    "effect": "off",
-    "fxTune": {},
-    "fxSeed": 1,
-    "swapTo": "clay",
-    "layers": [
-     {
-      "text": "amster\ndam\ncera\nmics",
-      "style": "clay",
-      "fontSize": 256,
-      "align": "left",
-      "lineHeight": 0.8,
-      "fill": "#968FC1",
-      "x": 80,
-      "y": 264,
-      "id": 1
-     },
-     {
-      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 124,
-      "id": 2
-     },
-     {
-      "text": "amsterdamceramics.com",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 124,
-      "id": 3
-     },
-     {
-      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 1292,
-      "id": 4
-     },
-     {
-      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 1292,
-      "id": 5
-     },
-     {
-      "text": "free\nentry",
-      "style": "clay",
-      "fontSize": 96,
-      "align": "left",
-      "lineHeight": 0.8,
-      "fill": "#000000",
-      "x": 644,
-      "y": 1100,
-      "id": 6
-     }
-    ]
-   }
-  },
-  {
-   "id": "p8",
-   "name": "Sketch 8",
-   "design": {
-    "type": {
-     "board": "iso",
-     "padding": 0.35
-    },
-    "grid": {
-     "columns": 5,
-     "side": 80,
-     "rows": 10,
-     "top": 124,
-     "gutter": 20
-    },
-    "params": {
-     "softness": 0.5,
-     "blob": 0.25,
-     "mergeDistance": 0,
-     "mergeStrength": 0,
-     "noise": 0,
-     "counterProtection": 0,
-     "edgeSmoothness": 0.3,
-     "seed": 1
-    },
-    "background": "#FFFFFF",
-    "transparent": false,
-    "motion": "off",
-    "typeSpeed": 1,
-    "restBy": {},
-    "gmap": {
-     "enabled": true,
-     "shadow": "#968FC1",
-     "highlight": "#FBFAFC",
-     "contrast": 0,
-     "brightness": 0
-    },
-    "look": "map",
-    "cut": {
-     "softness": 0.5,
-     "level": 0.5,
-     "detail": 0,
-     "light": false
-    },
-    "place": {
-     "zoom": 1,
-     "x": 0,
-     "y": 0
-    },
-    "crop": "window",
-    "blob": {
-     "seed": 1,
-     "size": 0.9
-    },
-    "windowShape": {
-     "style": "islands",
-     "size": 0.5,
-     "seed": 6,
-     "round": 0.7,
-     "spread": 0.4
-    },
-    "hideType": false,
-    "shapeFill": "#968FC1",
-    "shapeMotion": "follow",
-    "shapeSpeed": 1,
-    "effect": "off",
-    "fxTune": {},
-    "fxSeed": 1,
-    "swapTo": "clay",
-    "layers": [
-     {
-      "text": "amsterdam\nceramics",
-      "style": "clay",
-      "fontSize": 184,
-      "align": "left",
-      "lineHeight": 0.8,
-      "fill": "#000000",
-      "x": 80,
-      "y": 600,
-      "id": 1
-     },
-     {
-      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 124,
-      "id": 2
-     },
-     {
-      "text": "amsterdamceramics.com",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 124,
-      "id": 3
-     },
-     {
-      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 80,
-      "y": 1292,
-      "id": 4
-     },
-     {
-      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
-      "style": "plain",
-      "fontSize": 32,
-      "align": "left",
-      "lineHeight": 1.15,
-      "fill": "#000000",
-      "x": 644,
-      "y": 1292,
-      "id": 5
-     }
-    ]
-   }
-  },
-  {
-   "id": "p9",
-   "name": "Sketch 9",
    "design": {
     "type": {
      "board": "iso",
@@ -1161,8 +131,8 @@
    }
   },
   {
-   "id": "p10",
-   "name": "Sketch 10",
+   "id": "s2",
+   "name": "Sketch 2",
    "design": {
     "type": {
      "board": "iso",
@@ -1289,8 +259,8 @@
    }
   },
   {
-   "id": "p11",
-   "name": "Sketch 11",
+   "id": "s3",
+   "name": "Sketch 3",
    "design": {
     "type": {
      "board": "iso",
@@ -1416,8 +386,8 @@
    }
   },
   {
-   "id": "p12",
-   "name": "Sketch 12",
+   "id": "s4",
+   "name": "Sketch 4",
    "design": {
     "type": {
      "board": "iso",
@@ -1536,6 +506,261 @@
       "align": "left",
       "lineHeight": 1.15,
       "fill": "#000000",
+      "x": 644,
+      "y": 1292,
+      "id": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "s5",
+   "name": "Sketch 5",
+   "design": {
+    "type": {
+     "board": "iso",
+     "padding": 0.35
+    },
+    "grid": {
+     "columns": 5,
+     "side": 80,
+     "rows": 10,
+     "top": 124,
+     "gutter": 20
+    },
+    "params": {
+     "softness": 0.5,
+     "blob": 0.25,
+     "mergeDistance": 0,
+     "mergeStrength": 0,
+     "noise": 0,
+     "counterProtection": 0,
+     "edgeSmoothness": 0.3,
+     "seed": 1
+    },
+    "background": "#968FC1",
+    "transparent": false,
+    "motion": "off",
+    "typeSpeed": 1,
+    "restBy": {},
+    "gmap": {
+     "enabled": true,
+     "shadow": "#968FC1",
+     "highlight": "#FBFAFC",
+     "contrast": 0,
+     "brightness": 0
+    },
+    "look": "map",
+    "cut": {
+     "softness": 0.5,
+     "level": 0.5,
+     "detail": 0,
+     "light": false
+    },
+    "place": {
+     "zoom": 1,
+     "x": 0,
+     "y": 0
+    },
+    "crop": "full",
+    "blob": {
+     "seed": 1,
+     "size": 0.9
+    },
+    "windowShape": {
+     "style": "roam",
+     "size": 0.5,
+     "seed": 1,
+     "round": 0.5
+    },
+    "hideType": false,
+    "shapeFill": "#968FC1",
+    "shapeMotion": "follow",
+    "shapeSpeed": 1,
+    "effect": "off",
+    "fxTune": {},
+    "fxSeed": 1,
+    "swapTo": "clay",
+    "layers": [
+     {
+      "text": "amster\ndam\ncera\nmics",
+      "style": "clay",
+      "fontSize": 256,
+      "align": "left",
+      "lineHeight": 0.8,
+      "fill": "#C7FF00",
+      "x": 80,
+      "y": 264,
+      "id": 1
+     },
+     {
+      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 80,
+      "y": 124,
+      "id": 2
+     },
+     {
+      "text": "amsterdamceramics.com",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 644,
+      "y": 124,
+      "id": 3
+     },
+     {
+      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 80,
+      "y": 1292,
+      "id": 4
+     },
+     {
+      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 644,
+      "y": 1292,
+      "id": 5
+     }
+    ]
+   }
+  },
+  {
+   "id": "s6",
+   "name": "Sketch 6",
+   "design": {
+    "type": {
+     "board": "iso",
+     "padding": 0.35
+    },
+    "grid": {
+     "columns": 5,
+     "side": 80,
+     "rows": 10,
+     "top": 124,
+     "gutter": 20
+    },
+    "params": {
+     "softness": 0.5,
+     "blob": 0.25,
+     "mergeDistance": 0,
+     "mergeStrength": 0,
+     "noise": 0,
+     "counterProtection": 0,
+     "edgeSmoothness": 0.3,
+     "seed": 1
+    },
+    "background": "#000000",
+    "transparent": false,
+    "motion": "off",
+    "typeSpeed": 1,
+    "restBy": {},
+    "gmap": {
+     "enabled": true,
+     "shadow": "#968FC1",
+     "highlight": "#FBFAFC",
+     "contrast": 0,
+     "brightness": 0
+    },
+    "look": "map",
+    "cut": {
+     "softness": 0.5,
+     "level": 0.5,
+     "detail": 0,
+     "light": false
+    },
+    "place": {
+     "zoom": 1,
+     "x": 0,
+     "y": 0
+    },
+    "crop": "window",
+    "blob": {
+     "seed": 1,
+     "size": 0.9
+    },
+    "windowShape": {
+     "style": "islands",
+     "size": 0.5,
+     "seed": 2,
+     "round": 0.7,
+     "spread": 0.5
+    },
+    "hideType": false,
+    "shapeFill": "#C7FF00",
+    "shapeMotion": "follow",
+    "shapeSpeed": 1,
+    "effect": "off",
+    "fxTune": {},
+    "fxSeed": 1,
+    "swapTo": "clay",
+    "layers": [
+     {
+      "text": "amsterdam\nceramics",
+      "style": "clay",
+      "fontSize": 184,
+      "align": "left",
+      "lineHeight": 0.8,
+      "fill": "#C7FF00",
+      "x": 80,
+      "y": 600,
+      "id": 1
+     },
+     {
+      "text": "Amsterdam’s exhibition\nfor contemporary ceramics",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#C7FF00",
+      "x": 80,
+      "y": 124,
+      "id": 2
+     },
+     {
+      "text": "amsterdamceramics.com",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#C7FF00",
+      "x": 644,
+      "y": 124,
+      "id": 3
+     },
+     {
+      "text": "29 – 31 January 2027\n12:00 – 17:00\nFree entry",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#C7FF00",
+      "x": 80,
+      "y": 1292,
+      "id": 4
+     },
+     {
+      "text": "LOODS 6, KNSM-Laan 143\nAmsterdam",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#C7FF00",
       "x": 644,
       "y": 1292,
       "id": 5

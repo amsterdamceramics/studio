@@ -6,6 +6,8 @@ export interface TextBox {
   w: number
   h: number
   rotate?: number
+  /** The text's size, for scaling it from a corner. */
+  fontSize?: number
 }
 /** The upright box that holds a turned text box: what it snaps, places and overflows by. */
 export function outer(b: TextBox) {

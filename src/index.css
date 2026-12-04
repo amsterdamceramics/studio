@@ -1181,3 +1181,13 @@ input[type='range']:active::-webkit-slider-thumb {
   border-radius: 50%;
   outline: 1px solid rgb(255 255 255 / 0.15);
 }
+/* Text on the board: an outline on hover, as in Figma */
+.text-box:hover {
+  stroke: #0d99ff;
+}
+.panel-group {
+  margin: 16px 4px 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+}
