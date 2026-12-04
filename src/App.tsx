@@ -1015,14 +1015,17 @@ export default function App() {
   // Sketches: layouts saved while exploring, kept side by side so a direction can be picked later.
   // Like templates they carry the design but not the photo; each keeps a small picture of how it looked.
   const [sketches, setSketches] = useState<Sketch<Design>[]>(() => loadList<Sketch<Design>>(SKETCH_KEY))
-  // A first visit starts with the studio's published sketches, the designs only: no photos and no pictures of them.
-  const firstVisit = useRef(localStorage.getItem(SKETCH_KEY) === null)
+  // The studio's published sketches, the designs only (no photos, no pictures of them), join the list when they are new to
+  // this browser. Each is offered once: one deleted here is remembered and stays gone.
   useEffect(() => {
-    if (!firstVisit.current) return
-    fetch(`${import.meta.env.BASE_URL}sketches.json`)
+    fetch(`${import.meta.env.BASE_URL}sketches.json`, { cache: 'no-cache' })
       .then((r) => (r.ok ? r.json() : null))
       .then((f: { sketches?: Sketch<Design>[] } | null) => {
-        if (f?.sketches?.length) setSketches((all) => (all.length ? all : f.sketches!))
+        if (!f?.sketches?.length) return
+        const seen = new Set(loadList<string>(SEEN_KEY))
+        const fresh = f.sketches.filter((s) => !seen.has(s.id))
+        storeList(SEEN_KEY, [...new Set([...seen, ...f.sketches.map((s) => s.id)])])
+        if (fresh.length) setSketches((all) => [...all, ...fresh.filter((s) => !all.some((a) => a.id === s.id))])
       })
       .catch(() => {})
   }, [])
@@ -2501,6 +2504,8 @@ interface Sketch<D> {
   media?: string | null
 }
 const SKETCH_KEY = 'ac-studio-sketches'
+/** Ids of published sketches this browser has already been given, so a deleted one is not offered again. */
+const SEEN_KEY = 'ac-studio-published-seen'
 function loadList<T>(key: string): T[] {
   try {
     const raw = localStorage.getItem(key)
