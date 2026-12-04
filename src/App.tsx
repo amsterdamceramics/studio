@@ -1356,6 +1356,7 @@ export default function App() {
   const pickCombo = (c: (typeof COMBOS)[number]) => {
     setBackground(c.ground)
     setShapeFill(c.shape)
+    setExtras((all) => all.map((e, n) => ({ ...e, fill: moreColour(c, n) })))
     setLayers((all) => all.map((l) => ({ ...l, fill: c.text })))
   }
   const shownPhase = animating ? (out?.phase ?? 0) : phase
@@ -1481,10 +1482,10 @@ export default function App() {
           )}
         </Section>
 
-        <Section title="Colours" summary={<ColourSummary colours={[background, ...(shapeShown ? [shapeFill] : []), ...textColours]} />}>
+        <Section title="Colours" summary={<ColourSummary colours={[background, ...(shapeShown ? [shapeFill] : []), ...extras.map((e) => e.fill), ...textColours]} />}>
           <div className="combos" role="group" aria-label="Brand colour pairs">
             {COMBOS.map((c) => (
-              <button key={c.id} type="button" className={`combo ${background === c.ground && shapeFill === c.shape && textColours.every((t) => t === c.text) ? 'on' : ''}`} title={c.title} onClick={() => pickCombo(c)}>
+              <button key={c.id} type="button" className={`combo ${background === c.ground && shapeFill === c.shape && textColours.every((t) => t === c.text) && extras.every((e, n) => e.fill === moreColour(c, n)) ? 'on' : ''}`} title={c.title} onClick={() => pickCombo(c)}>
                 <span className="combo-art" style={{ background: c.ground }}>
                   <span className="combo-shape" style={{ background: c.shape }} />
                   <span className="combo-text" style={{ color: c.text }}>Aa</span>
@@ -1512,6 +1513,21 @@ export default function App() {
             </div>
           )}
           {shapeShown && <Slider label="Shape opacity" hint="Lets the ground and any text behind the shape show through" value={shapeOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setShapeOpacity} />}
+          {shapeShown && <Slider label="Edge glow" hint="The shape's colour fades from its outline to clear inside, over any text behind it" value={shapeGlow} min={0} max={1} step={0.05} reset={0} format={(v) => (v ? `${Math.round(v * 100)}%` : 'Off')} onChange={setShapeGlow} />}
+          {/* One row per extra shape, in Layers order (topmost first); they come and go with the shapes. */}
+          {[...extras].reverse().map((e) => {
+            const name = `Shape ${extras.indexOf(e) + 2}`
+            const set = (next: Partial<ExtraShape>) => setExtras((all) => all.map((x) => (x.id === e.id ? { ...x, ...next } : x)))
+            return (
+              <div key={e.id} className="colour-group">
+                <div className="field">
+                  <span className="field-label">{name}</span>
+                  <Swatches value={e.fill} onChange={(v) => set({ fill: v })} label={`${name} colour`} />
+                </div>
+                <Slider label={`${name} opacity`} value={e.opacity ?? 1} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => set({ opacity: solid(v) })} />
+              </div>
+            )
+          })}
           {!lettersOnly && (
             <div className="field">
               <span className="field-label" title="Sets every text. A single text's colour is in the Text card">All text</span>
@@ -1707,7 +1723,6 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                {shapeShown && <Slider label="Edge glow" hint="The shape's colour fades from its outline to clear inside, over any text behind it" value={shapeGlow} min={0} max={1} step={0.05} reset={0} format={(v) => (v ? `${Math.round(v * 100)}%` : 'Off')} onChange={setShapeGlow} />}
                 {crop === 'window' && (
                   <>
                     <select className="select" aria-label="Window style" value={windowShape.style} onChange={(e) => setWindowShape({ ...windowShape, style: e.target.value as WindowStyle })}>
@@ -1739,8 +1754,8 @@ export default function App() {
                       onChange={setShapeSpeed}
                     />
                     <div className="field">
-                      <span className="field-label">Form {windowShape.seed}</span>
-                      <button type="button" className="btn" onClick={() => setWindowShape({ ...windowShape, seed: windowShape.seed + 1 })}>New form</button>
+                      <span className="field-label">Shape {windowShape.seed}</span>
+                      <button type="button" className="btn" onClick={() => setWindowShape({ ...windowShape, seed: windowShape.seed + 1 })}>New shape</button>
                     </div>
                   </>
                 )}
@@ -1750,8 +1765,8 @@ export default function App() {
                     <Slider label="Left to right" value={blob.x ?? 0} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setBlob({ ...blob, x: v || undefined })} />
                     <Slider label="Top to bottom" value={blob.y ?? 0} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setBlob({ ...blob, y: v || undefined })} />
                     <div className="field">
-                      <span className="field-label">Form {blob.seed}</span>
-                      <button type="button" className="btn" onClick={() => setBlob({ ...blob, seed: blob.seed + 1 })}>New form</button>
+                      <span className="field-label">Shape {blob.seed}</span>
+                      <button type="button" className="btn" onClick={() => setBlob({ ...blob, seed: blob.seed + 1 })}>New shape</button>
                     </div>
                     <div className="field-label">Shape motion</div>
                     <div className="chips">
@@ -1813,7 +1828,7 @@ export default function App() {
                       </span>
                       <select
                         className="select"
-                        aria-label={`Shape ${n + 2} form`}
+                        aria-label={`Shape ${n + 2} type`}
                         value={e.blob ? 'blob' : e.form.style}
                         onChange={(ev) => (ev.target.value === 'blob' ? set({ blob: e.blob ?? { seed: e.id + 3, size: 0.9 } }) : set({ blob: undefined, form: { ...e.form, style: ev.target.value as WindowStyle } }))}
                       >
@@ -1824,7 +1839,6 @@ export default function App() {
                           </option>
                         ))}
                       </select>
-                      <Swatches value={e.fill} onChange={(v) => set({ fill: v })} label={`Shape ${n + 2} colour`} />
                       {e.blob ? (
                         <>
                           <Slider label="Size" value={e.blob.size} min={0.3} max={2.5} step={0.01} reset={0.9} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => set({ blob: { ...e.blob!, size: v } })} />
@@ -1837,11 +1851,10 @@ export default function App() {
                           <Slider label="Roundness" value={e.form.round} reset={0.5} onChange={(v) => form({ round: v })} />
                         </>
                       )}
-                      <Slider label="Opacity" value={e.opacity ?? 1} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => set({ opacity: solid(v) })} />
                       <div className="field">
-                        <span className="field-label">Form {e.blob ? e.blob.seed : e.form.seed}</span>
+                        <span className="field-label">Shape</span>
                         <button type="button" className="btn" onClick={() => (e.blob ? set({ blob: { ...e.blob, seed: e.blob.seed + 1 } }) : form({ seed: e.form.seed + 1 }))}>
-                          New form
+                          New shape
                         </button>
                       </div>
                     </div>
@@ -1853,7 +1866,8 @@ export default function App() {
                   title="A flat-colour shape under the main shape and the type"
                   onClick={() => {
                     const id = Math.max(0, ...extras.map((x) => x.id)) + 1
-                    const fill = COLORS.map((c) => c.hex).find((h) => h !== background && h !== shapeFill && h !== '#000000' && h !== '#FFFFFF') ?? shapeFill
+                    const pair = COMBOS.find((c) => c.ground === background && c.shape === shapeFill)
+                    const fill = pair ? moreColour(pair, extras.length) : (COLORS.map((c) => c.hex).find((h) => h !== background && h !== shapeFill && h !== '#000000' && h !== '#FFFFFF') ?? shapeFill)
                     setExtras([...extras, { id, fill, form: { style: 'islands', size: 0.4, seed: id + 6, round: 0.5 } }])
                   }}
                 >
@@ -2415,11 +2429,14 @@ function storeTemplates(list: SavedTemplate<unknown>[]) {
 
 /** Brand colour pairs: ground, the shape on it, and the type. Clay and acid, both ways round, come first. */
 const COMBOS = [
-  { id: 'acid-clay', label: 'Acid, clay', title: 'Acid ground, clay shapes, black type', ground: '#C7FF00', shape: '#B4A48A', text: '#000000' },
-  { id: 'clay-acid', label: 'Clay, acid', title: 'Clay ground, acid shapes, black type', ground: '#B4A48A', shape: '#C7FF00', text: '#000000' },
-  { id: 'black-acid', label: 'Black, acid', title: 'Black ground, clay shapes, acid type', ground: '#000000', shape: '#B4A48A', text: '#C7FF00' },
-  { id: 'violet-acid', label: 'Violet, acid', title: 'Violet ground, acid shapes, black type', ground: '#968FC1', shape: '#C7FF00', text: '#000000' },
+  { id: 'acid-clay', label: 'Acid, clay', title: 'Acid ground, clay shapes, black type', ground: '#C7FF00', shape: '#B4A48A', more: '#968FC1', text: '#000000' },
+  { id: 'clay-acid', label: 'Clay, acid', title: 'Clay ground, acid shapes, black type', ground: '#B4A48A', shape: '#C7FF00', more: '#968FC1', text: '#000000' },
+  { id: 'black-acid', label: 'Black, acid', title: 'Black ground, clay shapes, acid type', ground: '#000000', shape: '#B4A48A', more: '#968FC1', text: '#C7FF00' },
+  { id: 'violet-acid', label: 'Violet, acid', title: 'Violet ground, acid shapes, black type', ground: '#968FC1', shape: '#C7FF00', more: '#B4A48A', text: '#000000' },
 ] as const
+
+/** The colour a pair gives the nth extra shape: its third colour, then the main shape's, taking turns so neighbours differ. */
+const moreColour = (c: (typeof COMBOS)[number], n: number) => (n % 2 === 0 ? c.more : c.shape)
 
 /** `a` laid over `b` at `amount` opacity, as one flat colour. */
 function mix(a: string, b: string, amount: number) {

@@ -1243,3 +1243,10 @@ input[type='range']:active::-webkit-slider-thumb {
 .layer-group:first-child {
   padding-top: 2px;
 }
+
+/* An extra shape's colour and opacity in the Colours card, kept together. */
+.colour-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
