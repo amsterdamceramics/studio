@@ -46,7 +46,8 @@ import {
 import { canEncode, encodeMp4, loopedSound } from './engine/video'
 import { COLORS, PRESETS, RAMPS } from './presets'
 import { IconButton, Panel, Reset, Section, Segmented, Slider, Toggle } from './ui/controls'
-import { AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
+import { SwapIcon, AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
+import { outer, type TextBox } from './ui/box'
 import { Stage, type View } from './ui/Stage'
 
 /**
@@ -89,6 +90,8 @@ interface TextLayer {
   /** Top-left of the text box on a fixed board, in board pixels; null places it by its alignment, centred top to bottom. */
   x: number | null
   y: number | null
+  /** Turn in degrees, clockwise, around the text box's centre. Fixed boards only. */
+  rotate?: number
 }
 
 /** A column and row grid like Figma's stretch layout grids, in board pixels. */
@@ -136,7 +139,7 @@ interface Output {
   source: BezierLoop[]
   frame: Frame
   /** Each layer's text box, in board pixels. */
-  boxes: { id: number; x: number; y: number; w: number; h: number }[]
+  boxes: TextBox[]
   /** Room around the type in frame units, for the clay frame. */
   pad: number
   nodes: number
@@ -187,6 +190,14 @@ const ORGANIC: { key: keyof Omit<OrganicParams, 'seed'>; label: string; hint: st
   { key: 'edgeSmoothness', label: 'Edge smoothness', hint: 'Relaxes the contour, fewer points' },
 ]
 
+const turnLoops = (loops: BezierLoop[], deg: number, cx: number, cy: number): BezierLoop[] => {
+  if (!deg) return loops
+  const a = (deg * Math.PI) / 180
+  const c = Math.cos(a)
+  const n = Math.sin(a)
+  const m = (p: { x: number; y: number }) => ({ x: cx + (p.x - cx) * c - (p.y - cy) * n, y: cy + (p.x - cx) * n + (p.y - cy) * c })
+  return loops.map((l) => ({ start: m(l.start), segs: l.segs.map((s) => ({ c1: m(s.c1), c2: m(s.c2), p: m(s.p) })) }))
+}
 const mapLoops = (loops: BezierLoop[], k: number, dx: number, dy: number): BezierLoop[] => {
   const m = (p: { x: number; y: number }) => ({ x: p.x * k + dx, y: p.y * k + dy })
   return loops.map((l) => ({ start: m(l.start), segs: l.segs.map((s) => ({ c1: m(s.c1), c2: m(s.c2), p: m(s.p) })) }))
@@ -255,10 +266,14 @@ function render(ts: TypeSetter, type: Type, layers: TextLayer[], grid: Grid, par
     const h = box.h * k
     const x = layer.x ?? (layer.align === 'left' ? grid.side : layer.align === 'right' ? board.w - grid.side - w : (board.w - w) / 2)
     const y = layer.y ?? (board.h - h) / 2
-    paints.push({ id: layer.id, loops: mapLoops(loops, k, x - box.x * k, y - box.y * k), fill: layer.fill })
-    source.push(...mapLoops(layout.source, k, x - box.x * k, y - box.y * k))
-    boxes.push({ id: layer.id, x, y, w, h })
-    if (x < -1 || y < -1 || x + w > board.w + 1 || y + h > board.h + 1) overflow = true
+    const turn = layer.rotate ?? 0
+    const place = (l: BezierLoop[]) => turnLoops(mapLoops(l, k, x - box.x * k, y - box.y * k), turn, x + w / 2, y + h / 2)
+    paints.push({ id: layer.id, loops: place(loops), fill: layer.fill })
+    source.push(...place(layout.source))
+    const b = { id: layer.id, x, y, w, h, rotate: turn }
+    boxes.push(b)
+    const o = outer(b)
+    if (o.x < -1 || o.y < -1 || o.x + o.w > board.w + 1 || o.y + o.h > board.h + 1) overflow = true
   }
   return { paints, loops: paints.flatMap((p) => p.loops), source, frame, boxes, pad: type.padding * shown[0].fontSize, nodes, ms, phase, overflow }
 }
@@ -620,7 +635,9 @@ export default function App() {
     if ((k === 'backspace' || k === 'delete') && !mod && fixed.w && !none && chosen.length < layers.length) return deleteLayer(), true
     if (k === 't' && !mod && !e.shiftKey && fixed.w) return addLayer(), true
     if (k === ' ' && moving) return setPlaying((p) => !p), true
-    if (k === 's' && mod && !e.shiftKey) return saveSketch(), true
+    // ⌘S writes back to the open sketch, as a document app would; ⇧⌘S always keeps a new one.
+    if (k === 's' && mod && e.shiftKey) return saveSketch(), true
+    if (k === 's' && mod) return (changed ? updateSketch() : current ? flash(`${current.name} has no changes`) : saveSketch()), true
     if (k === '\\' && mod) return setPanels((p) => (p.left || p.right ? { left: false, right: false } : { left: true, right: true })), true
     return false
   }
@@ -784,6 +801,16 @@ export default function App() {
     setSketches([...sketches, sketch])
     setOpenSketch(sketch.id)
     flash(`Saved ${sketch.name}`)
+  }
+  // The open sketch has changes until they are written back to it.
+  const current = sketches.find((x) => x.id === openSketch) ?? null
+  const changed = !!current && !same(designOf(), current.design)
+  const updateSketch = () => {
+    if (!out || !current) return
+    const design = designOf()
+    const thumb = thumbOf(out)
+    setSketches((all) => all.map((x) => (x.id === current.id ? { ...x, design, thumb } : x)))
+    flash(`Updated ${current.name}`)
   }
   const showSketch = (x: Sketch<Design>) => {
     apply({ ...snap, ...x.design, photo, trim })
@@ -1007,9 +1034,11 @@ export default function App() {
   const placeLayer = (where: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
     const box = out?.boxes.find((b) => b.id === layer.id)
     if (!box || !fixed.w) return
-    const x = where === 'left' ? grid.side : where === 'center' ? (fixed.w - box.w) / 2 : where === 'right' ? fixed.w - grid.side - box.w : box.x
-    const y = where === 'top' ? grid.top : where === 'middle' ? (fixed.h - box.h) / 2 : where === 'bottom' ? fixed.h - grid.top - box.h : box.y
-    moveLayer(layer.id, Math.round(x), Math.round(y))
+    // A turned text is placed by the upright box around it.
+    const o = outer(box)
+    const x = where === 'left' ? grid.side : where === 'center' ? (fixed.w - o.w) / 2 : where === 'right' ? fixed.w - grid.side - o.w : o.x
+    const y = where === 'top' ? grid.top : where === 'middle' ? (fixed.h - o.h) / 2 : where === 'bottom' ? fixed.h - grid.top - o.h : o.y
+    moveLayer(layer.id, Math.round(box.x + x - o.x), Math.round(box.y + y - o.y))
   }
   // What the board shows and snaps to while placing text: board edges and middle always, the grid and the reel's safe lines when shown.
   const story = type.board === 'story'
@@ -1035,6 +1064,14 @@ export default function App() {
   const setT = <K extends keyof Type>(key: K, v: Type[K]) => setType((t) => ({ ...t, [key]: v }))
   const activePreset = PRESETS.find((pr) => ORGANIC.every((o) => Math.abs(pr.params[o.key] - params[o.key]) < 0.005))?.id
 
+  // The colours card: every colour on the board in one place, as Figma's selection colours and Canva's palettes do.
+  const shapeShown = !photo && (crop === 'blob' || crop === 'window')
+  const textColours = [...new Set((fixed.w ? layers : layers.slice(0, 1)).map((l) => l.fill))]
+  const pickCombo = (c: (typeof COMBOS)[number]) => {
+    setBackground(c.ground)
+    setShapeFill(c.shape)
+    setLayers((all) => all.map((l) => ({ ...l, fill: c.text })))
+  }
   const shownPhase = animating ? (out?.phase ?? 0) : phase
   const size = out ? `${Math.round(out.frame.w * out.frame.scale)} × ${Math.round(out.frame.h * out.frame.scale)}` : ''
 
@@ -1139,14 +1176,6 @@ export default function App() {
           summary={fixed.w ? `${BOARDS.find((b) => b.id === type.board)?.label} · ${grid.columns} × ${grid.rows} grid` : 'Fit'}
         >
           <BoardPicker value={type.board} onChange={(v) => setT('board', v)} />
-          <div className="field">
-            <span className="field-label">Ground</span>
-            <Swatches value={background} onChange={setBackground} label="Background colour" />
-          </div>
-          <label className="check">
-            <input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} />
-            Export without background
-          </label>
           {fixed.w > 0 && (
             <>
               <div className="subhead">
@@ -1164,6 +1193,48 @@ export default function App() {
               <Slider label="Gutter" value={grid.gutter} min={0} max={80} step={1} reset={DEFAULT_GRID.gutter} format={(v) => `${v} px`} onChange={(v) => setGrid({ ...grid, gutter: v })} />
             </>
           )}
+        </Section>
+
+        <Section title="Colours" summary={<ColourSummary colours={[background, ...(shapeShown ? [shapeFill] : []), ...textColours]} />}>
+          <div className="combos" role="group" aria-label="Brand colour pairs">
+            {COMBOS.map((c) => (
+              <button key={c.id} type="button" className={`combo ${background === c.ground && shapeFill === c.shape && textColours.every((t) => t === c.text) ? 'on' : ''}`} title={c.title} onClick={() => pickCombo(c)}>
+                <span className="combo-art" style={{ background: c.ground }}>
+                  <span className="combo-shape" style={{ background: c.shape }} />
+                  <span className="combo-text" style={{ color: c.text }}>Aa</span>
+                </span>
+                <span className="combo-label">{c.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="field">
+            <span className="field-label">Ground</span>
+            <Swatches value={background} onChange={setBackground} label="Ground colour" />
+          </div>
+          {shapeShown && (
+            <div className="field">
+              <span className="field-label with-action">
+                Shape
+                <IconButton label="Swap ground and shape colours" onClick={() => {
+                  setBackground(shapeFill)
+                  setShapeFill(background)
+                }}>
+                  <SwapIcon />
+                </IconButton>
+              </span>
+              <Swatches value={shapeFill} onChange={setShapeFill} label="Shape colour" />
+            </div>
+          )}
+          {!lettersOnly && (
+            <div className="field">
+              <span className="field-label" title="Sets every text. A single text's colour is in the Text card">All text</span>
+              <Swatches value={textColours.length === 1 ? textColours[0] : ''} onChange={(v) => setLayers((all) => all.map((l) => ({ ...l, fill: v })))} label="Colour of every text" />
+            </div>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} />
+            Export without background
+          </label>
         </Section>
 
         <div className="tabs" role="tablist" aria-label="Layer to edit">
@@ -1287,12 +1358,6 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                {!photo && (crop === 'blob' || crop === 'window') && (
-                  <div className="field">
-                    <span className="field-label">Colour</span>
-                    <Swatches value={shapeFill} onChange={setShapeFill} label="Shape colour" />
-                  </div>
-                )}
                 {crop === 'window' && (
                   <>
                     <select className="select" aria-label="Window style" value={windowShape.style} onChange={(e) => setWindowShape({ ...windowShape, style: e.target.value as WindowStyle })}>
@@ -1647,6 +1712,24 @@ export default function App() {
               </div>
             </div>
           )}
+          {fixed.w > 0 && (
+            <>
+              <div className="field">
+                <span className="field-label">Rotate</span>
+                <Segmented
+                  label="Quick turn"
+                  value={String(layer.rotate ?? 0)}
+                  onChange={(v) => setL('rotate', Number(v))}
+                  options={[
+                    { id: '-90', label: '−90°', title: 'Reads upwards' },
+                    { id: '0', label: '0°', title: 'Upright' },
+                    { id: '90', label: '90°', title: 'Reads downwards' },
+                  ]}
+                />
+              </div>
+              <Slider label="Angle" hint="Turns around the text's centre" value={layer.rotate ?? 0} min={-180} max={180} step={1} reset={0} format={(v) => `${v}°`} onChange={(v) => setL('rotate', v)} />
+            </>
+          )}
           <Slider label="Size" hint="In steps of 8 px" value={layer.fontSize} min={8} max={600} step={8} reset={160} format={(v) => `${v} px`} onChange={(v) => setL('fontSize', v)} />
           <div className="field">
             <span className="field-label">Colour</span>
@@ -1701,9 +1784,20 @@ export default function App() {
         <section className="sketches" aria-label="Sketches">
           <div className="sketches-bar">
             <h2>Sketches</h2>
-            <button type="button" className="btn" onClick={saveSketch} disabled={!out} title="Keep this layout to compare later (⌘S). The photo or video stays out">
-              Save sketch
-            </button>
+            {changed && current ? (
+              <>
+                <button type="button" className="btn primary" onClick={updateSketch} title={`Write these changes into ${current.name} (⌘S)`}>
+                  Update {current.name}
+                </button>
+                <button type="button" className="btn" onClick={saveSketch} title={`Keep ${current.name} as it was and save this as a new sketch (⇧⌘S)`}>
+                  Save as new
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn" onClick={saveSketch} disabled={!out} title="Keep this layout to compare later (⇧⌘S). The photo or video stays out">
+                Save sketch
+              </button>
+            )}
             {sketches.length > 1 && (
               <Toggle on={compare} onChange={setCompare} title="See every sketch side by side">Compare</Toggle>
             )}
@@ -1910,6 +2004,20 @@ function storeList(key: string, list: unknown[]) {
     // Full or refused storage: the list lasts until the page closes.
   }
 }
+/** Deep equality for saved designs, where key order and a missing optional key do not count as a change. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+  for (const k of keys) {
+    const x = (a as Record<string, unknown>)[k]
+    const y = (b as Record<string, unknown>)[k]
+    if (x === undefined && y === undefined) continue
+    if (!same(x, y)) return false
+  }
+  return true
+}
 const boardRatio = (id: string | undefined) => {
   const b = BOARDS.find((x) => x.id === id)
   return b && b.w ? `${b.w} / ${b.h}` : '1 / 1'
@@ -1920,6 +2028,25 @@ function storeTemplates(list: SavedTemplate<unknown>[]) {
   } catch {
     // Private windows can refuse storage; the templates then last until the page closes.
   }
+}
+
+/** Brand colour pairs: ground, the shape on it, and the type. Clay and acid, both ways round, come first. */
+const COMBOS = [
+  { id: 'acid-clay', label: 'Acid, clay', title: 'Acid ground, clay shapes, black type', ground: '#C7FF00', shape: '#B4A48A', text: '#000000' },
+  { id: 'clay-acid', label: 'Clay, acid', title: 'Clay ground, acid shapes, black type', ground: '#B4A48A', shape: '#C7FF00', text: '#000000' },
+  { id: 'black-acid', label: 'Black, acid', title: 'Black ground, clay shapes, acid type', ground: '#000000', shape: '#B4A48A', text: '#C7FF00' },
+  { id: 'violet-acid', label: 'Violet, acid', title: 'Violet ground, acid shapes, black type', ground: '#968FC1', shape: '#C7FF00', text: '#000000' },
+] as const
+
+/** The board's colours as a row of small dots, for a closed card. */
+function ColourSummary({ colours }: { colours: string[] }) {
+  return (
+    <span className="colour-summary" aria-hidden="true">
+      {[...new Set(colours)].map((c) => (
+        <span key={c} className="colour-dot" style={{ background: c }} />
+      ))}
+    </span>
+  )
 }
 
 /** Board shapes as small proportional tiles, grouped by use, as in KREA's aspect-ratio picker. */

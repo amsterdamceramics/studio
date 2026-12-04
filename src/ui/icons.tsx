@@ -23,3 +23,5 @@ export const RedoIcon = () => <Icon d="M10.5 3.5l3 3-3 3M13.5 6.5h-7a3.5 3.5 0 0
 /** A window with its left or right column marked, for showing and hiding the side panels. */
 export const SidebarLeft = () => <Icon d="M2.5 3.5h11v9h-11zM6 3.5v9" />
 export const SidebarRight = () => <Icon d="M2.5 3.5h11v9h-11zM10 3.5v9" />
+/** Two arrows passing each other, for swapping two colours. */
+export const SwapIcon = () => <Icon d="M4.5 2.5v11M2.5 4.5l2-2 2 2M11.5 13.5v-11M9.5 11.5l2 2 2-2" />

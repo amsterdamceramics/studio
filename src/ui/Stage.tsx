@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { pathData, type BezierLoop, type Frame } from '../engine'
+import { outer, type TextBox } from './box'
 
 export interface View {
   outline: boolean
@@ -8,13 +9,7 @@ export interface View {
   actualSize: boolean
 }
 
-interface Box {
-  id: number
-  x: number
-  y: number
-  w: number
-  h: number
-}
+type Box = TextBox
 
 interface Props {
   /** Each text layer's outlines and colour. */
@@ -147,9 +142,10 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
     d.moved = true
     let x = d.box.x + dx
     let y = d.box.y + dy
-    // Alt holds off snapping, as in Figma.
-    const sx = e.altKey ? null : snapTo([x, x + d.box.w / 2, x + d.box.w], snaps.x, SNAP / zoom)
-    const sy = e.altKey ? null : snapTo([y, y + d.box.h / 2, y + d.box.h], snaps.y, SNAP / zoom)
+    // A turned text snaps by the upright box around it. Alt holds off snapping, as in Figma.
+    const o = outer({ ...d.box, x, y })
+    const sx = e.altKey ? null : snapTo([o.x, o.x + o.w / 2, o.x + o.w], snaps.x, SNAP / zoom)
+    const sy = e.altKey ? null : snapTo([o.y, o.y + o.h / 2, o.y + o.h], snaps.y, SNAP / zoom)
     if (sx) x += sx.d
     if (sy) y += sy.d
     setSnapped({ x: sx?.line ?? null, y: sy?.line ?? null })
@@ -236,6 +232,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
                 y={b.y}
                 width={b.w}
                 height={b.h}
+                transform={b.rotate ? `rotate(${b.rotate} ${b.x + b.w / 2} ${b.y + b.h / 2})` : undefined}
                 fill="transparent"
                 stroke={selected.includes(b.id) ? '#C7FF00' : 'none'}
                 strokeWidth={px * 1.5}
