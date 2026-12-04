@@ -6,6 +6,8 @@ const Icon = ({ d, label }: { d: string; label?: string }) => (
 )
 
 export const Plus = () => <Icon d="M8 3.5v9M3.5 8h9" />
+export const Forward = () => <Icon d="M8 12.5v-9M4.5 7L8 3.5 11.5 7" />
+export const Backward = () => <Icon d="M8 3.5v9M4.5 9L8 12.5 11.5 9" />
 export const Minus = () => <Icon d="M3.5 8h9" />
 export const ResetIcon = () => <Icon d="M3.5 7.5a4.5 4.5 0 1 1 1.3 3.2M3.5 3.5v4h4" />
 export const Chevron = () => <Icon d="M4 6l4 4 4-4" />

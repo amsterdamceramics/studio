@@ -47,7 +47,7 @@ import {
 import { canEncode, encodeMp4, loopedSound } from './engine/video'
 import { COLORS, PRESETS, RAMPS } from './presets'
 import { IconButton, Panel, Reset, Section, Segmented, Slider, Toggle } from './ui/controls'
-import { SwapIcon, AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
+import { SwapIcon, AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, Forward, Backward, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
 import { outer, type TextBox } from './ui/box'
 import { dropMedia, getMedia, mediaKey, putMedia } from './ui/media'
 import { Stage, type Picked, type TextEdit, type View } from './ui/Stage'
@@ -375,6 +375,45 @@ export default function App() {
   // Style, size, alignment and colour change every selected text; the words only ever change the one shown.
   const setL = <K extends keyof TextLayer>(key: K, v: TextLayer[K]) =>
     setLayers((all) => all.map((l) => (l.id === layer.id || (key !== 'text' && isChosen(l.id)) ? { ...l, [key]: v } : l)))
+  // Order, as in Figma: the list is front first, the arrays back first. Texts and shapes each keep their own stack.
+  const shift = <T extends { id: number }>(all: T[], ids: number[], by: number | 'front' | 'back') => {
+    const moving = all.filter((x) => ids.includes(x.id))
+    if (!moving.length) return all
+    const rest = all.filter((x) => !ids.includes(x.id))
+    if (by === 'front') return [...rest, ...moving]
+    if (by === 'back') return [...moving, ...rest]
+    // One step: past the next item that is not moving, keeping the moving ones in their order.
+    const first = all.findIndex((x) => ids.includes(x.id))
+    const last = all.length - 1 - [...all].reverse().findIndex((x) => ids.includes(x.id))
+    const at = by > 0 ? rest.filter((x) => all.indexOf(x) < last).length + 1 : rest.filter((x) => all.indexOf(x) < first).length - 1
+    if (at < 0 || at > rest.length) return all
+    return [...rest.slice(0, at), ...moving, ...rest.slice(at)]
+  }
+  const arrange = (by: number | 'front' | 'back') => {
+    if (typeof picked === 'string' && picked.startsWith('extra-')) {
+      const id = Number(picked.slice(6))
+      setExtras((all) => shift(all, [id], by))
+      return true
+    }
+    if (picked || !fixed.w) return false
+    setLayers((all) => shift(all, chosen.map((l) => l.id), by))
+    return true
+  }
+  /** Drops the dragged row before or after another in the same stack. */
+  const dropAt = (kind: 'text' | 'extra', from: number, to: number, after: boolean) => {
+    const put = <T extends { id: number }>(all: T[]) => {
+      const item = all.find((x) => x.id === from)
+      if (!item || from === to) return all
+      const rest = all.filter((x) => x.id !== from)
+      // The list shows the front first, so lower in the list is further back in the array.
+      const i = rest.findIndex((x) => x.id === to) + (after ? 0 : 1)
+      return [...rest.slice(0, i), item, ...rest.slice(i)]
+    }
+    if (kind === 'text') setLayers(put)
+    else setExtras(put)
+  }
+  const [drag, setDrag] = useState<{ kind: 'text' | 'extra'; id: number } | null>(null)
+  const [dropMark, setDropMark] = useState<{ id: number; after: boolean } | null>(null)
   const moveLayer = useCallback((id: number, x: number, y: number) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, x, y } : l))), [])
   const addLayer = () => {
     const id = Math.max(...layers.map((l) => l.id)) + 1
@@ -744,6 +783,9 @@ export default function App() {
     if ((k === 'backspace' || k === 'delete') && !mod && picked && picked !== 'ground' && picked !== 'image') return deleteShape()
     if ((k === 'backspace' || k === 'delete') && !mod && fixed.w && !none && chosen.length < layers.length) return deleteLayer(), true
     if (k === 't' && !mod && !e.shiftKey && fixed.w) return addLayer(), true
+    // ⌘] and ⌘[ move one step forward or back; with ⌥ all the way to the front or back.
+    const fwd = e.code === 'BracketRight' || e.key === ']'
+    if (mod && (fwd || e.code === 'BracketLeft' || e.key === '[')) return arrange(fwd ? (e.altKey ? 'front' : 1) : e.altKey ? 'back' : -1)
     // ⌘C and ⌘V carry the selected texts, or the picked shape, into another sketch. ⌘D pastes a copy in place.
     if (mod && !e.shiftKey && k === 'c' && fixed.w) return copy()
     if (mod && !e.shiftKey && k === 'v' && fixed.w) return paste()
@@ -1308,9 +1350,35 @@ export default function App() {
   const setT = <K extends keyof Type>(key: K, v: Type[K]) => setType((t) => ({ ...t, [key]: v }))
   const activePreset = PRESETS.find((pr) => ORGANIC.every((o) => Math.abs(pr.params[o.key] - params[o.key]) < 0.005))?.id
 
+  /** Drag a row up or down its group to change the order; a line shows where it will land. */
+  const dragProps = (kind: 'text' | 'extra', id: number) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.effectAllowed = 'move'
+      setDrag({ kind, id })
+    },
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (!drag || drag.kind !== kind) return
+      e.preventDefault()
+      const r = e.currentTarget.getBoundingClientRect()
+      const after = e.clientY > r.top + r.height / 2
+      if (dropMark?.id !== id || dropMark.after !== after) setDropMark({ id, after })
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault()
+      if (drag && dropMark) dropAt(kind, drag.id, dropMark.id, dropMark.after)
+      setDrag(null)
+      setDropMark(null)
+    },
+    onDragEnd: () => {
+      setDrag(null)
+      setDropMark(null)
+    },
+  })
+  const markOf = (kind: 'text' | 'extra', id: number) => (drag?.kind === kind && dropMark?.id === id && drag.id !== id ? (dropMark.after ? ' drop-after' : ' drop-before') : '')
   // The layers list, as in Figma: everything on the board, top first. Picking a row opens that layer's card.
   const textRow = (l: TextLayer) => (
-    <button key={l.id} type="button" role="option" aria-selected={!picked && isChosen(l.id) && !none} className={`layer ${!picked && isChosen(l.id) && !none ? 'on' : ''}`} onClick={(e) => pick(l.id, e.shiftKey || e.metaKey || e.ctrlKey)}>
+    <button key={l.id} type="button" role="option" aria-selected={!picked && isChosen(l.id) && !none} className={`layer ${!picked && isChosen(l.id) && !none ? 'on' : ''}${markOf('text', l.id)}`} onClick={(e) => pick(l.id, e.shiftKey || e.metaKey || e.ctrlKey)} {...dragProps('text', l.id)}>
       <span className="layer-name">{l.text.split('\n')[0].trim() || 'Empty'}</span>
       <span className="layer-kind">
         {l.style === 'clay' ? 'Clay' : 'Plain'}
@@ -1318,8 +1386,8 @@ export default function App() {
       </span>
     </button>
   )
-  const layerRow = (kind: Exclude<Picked, null>, label: string, note: string) => (
-    <button key={kind} type="button" role="option" aria-selected={picked === kind} className={`layer ${picked === kind ? 'on' : ''}`} onClick={() => pickLayer(kind)}>
+  const layerRow = (kind: Exclude<Picked, null>, label: string, note: string, extra?: number) => (
+    <button key={kind} type="button" role="option" aria-selected={picked === kind} className={`layer ${picked === kind ? 'on' : ''}${extra !== undefined ? markOf('extra', extra) : ''}`} onClick={() => pickLayer(kind)} {...(extra !== undefined ? dragProps('extra', extra) : {})}>
       <span className="layer-name">{label}</span>
       <span className="layer-kind">{note}</span>
     </button>
@@ -1333,7 +1401,7 @@ export default function App() {
         {[...shown.filter((l) => !isBehind(l)), ...shown.filter(isBehind)].map(textRow)}
         {((hasShape && !photo) || extras.length > 0) && <div className="layer-group">Shapes</div>}
         {hasShape && !photo && layerRow('shape', 'Shape', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
-        {[...extras].reverse().map((e) => layerRow(`extra-${e.id}`, `Shape ${extras.indexOf(e) + 2}`, e.blob ? 'Clay shape' : (WINDOW_STYLES.find((w) => w.id === e.form.style)?.label ?? '')))}
+        {[...extras].reverse().map((e) => layerRow(`extra-${e.id}`, `Shape ${extras.indexOf(e) + 2}`, e.blob ? 'Clay shape' : (WINDOW_STYLES.find((w) => w.id === e.form.style)?.label ?? ''), e.id))}
         {photo && <div className="layer-group">Photo</div>}
         {photo && layerRow('image', photo.video ? 'Video' : 'Photo', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
         {fixed.w > 0 && (
@@ -1347,6 +1415,12 @@ export default function App() {
               disabled={picked === 'shape' || picked?.startsWith('extra-') ? false : none || !!picked || layers.length < 2 || chosen.length >= layers.length}
             >
               <Minus />
+            </IconButton>
+            <IconButton label="Bring forward (⌘])" onClick={() => arrange(1)} disabled={!(typeof picked === 'string' && picked.startsWith('extra-') && extras.length > 1) && (!!picked || none || layers.length < 2)}>
+              <Forward />
+            </IconButton>
+            <IconButton label="Send backward (⌘[)" onClick={() => arrange(-1)} disabled={!(typeof picked === 'string' && picked.startsWith('extra-') && extras.length > 1) && (!!picked || none || layers.length < 2)}>
+              <Backward />
             </IconButton>
             <button type="button" className="link" title="⌘A" onClick={() => {
                 pick(layers[0].id, false)

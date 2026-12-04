@@ -788,6 +788,12 @@ input[type='range']:active::-webkit-slider-thumb {
   border-color: var(--line-strong);
   color: var(--text);
 }
+.layer.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent, #0a84ff);
+}
+.layer.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent, #0a84ff);
+}
 .layer-name {
   flex: 1;
   min-width: 0;
