@@ -906,15 +906,20 @@ export default function App() {
     const x = sketches.find((y) => y.id === id)
     return out && x && same(designOf(), x.design) ? thumbOf(out) : null
   }
+  // Keeps trying while the open sketch has no picture: once the board has settled and still matches the sketch, it is taken.
+  const lacksThumb = !!current && !current.thumb && !changed && !!out
   useEffect(() => {
-    if (!needsThumb) return
+    const id = needsThumb ?? (lacksThumb ? openSketch : null)
+    if (!id) return
     const timer = setTimeout(() => {
-      const thumb = snapThumb.current(needsThumb)
-      if (thumb) setSketches((all) => all.map((x) => (x.id === needsThumb ? { ...x, thumb } : x)))
-      setNeedsThumb(null)
+      const thumb = snapThumb.current(id)
+      if (thumb) {
+        setSketches((all) => all.map((x) => (x.id === id ? { ...x, thumb } : x)))
+        setNeedsThumb(null)
+      }
     }, 800)
     return () => clearTimeout(timer)
-  }, [needsThumb])
+  }, [needsThumb, lacksThumb, openSketch])
   const exportSketches = () => {
     download('ac-studio-sketches.json', new Blob([JSON.stringify({ app: 'amsterdam-ceramics-studio', version: 1, sketches: sketches.map(({ thumb: _t, media: _m, ...x }) => x) }, null, 2)], { type: 'application/json' }))
   }
