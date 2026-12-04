@@ -16,6 +16,13 @@
   font-weight: 600;
   font-display: swap;
 }
+/* The weight the board's type is drawn in, for typing on the board. */
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/InstrumentSans-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
 
 :root {
   --bg: #0a0a0b;
@@ -1199,4 +1206,30 @@ input[type='range']:active::-webkit-slider-thumb {
   gap: 10px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+
+/* An extra shape picked on the board: its controls are marked like the picked outline. */
+.extra-shape.on {
+  box-shadow: -10px 0 0 -8px #0d99ff;
+}
+
+/* Typing on the board: see-through letters over the drawn ones, so only the caret and selection show. */
+.edit-box {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 1px solid #0d99ff;
+  background: transparent;
+  color: transparent;
+  caret-color: #0d99ff;
+  font-family: 'Instrument Sans', sans-serif;
+  font-weight: 700;
+  font-kerning: normal;
+  overflow: hidden;
+  resize: none;
+  z-index: 2;
+}
+.edit-box::selection {
+  background: rgba(13, 153, 255, 0.35);
 }

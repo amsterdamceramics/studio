@@ -10,7 +10,22 @@ export interface View {
 }
 
 type Box = TextBox
-export type Picked = 'shape' | 'image' | 'ground' | null
+
+export interface TextEdit {
+  id: number
+  text: string
+  fontSize: number
+  /** Line pitch and letter spacing, in em. */
+  lineHeight: number
+  tracking: number
+  align: 'left' | 'center' | 'right'
+  /** A fixed box: the overlay wraps at its width, as the board does. */
+  wrap: boolean
+  /** The font's ascent plus descent, in em: where the letters sit inside a CSS line. */
+  extent: number
+}
+/** `extra-<id>` is one of the extra flat shapes under the main one. */
+export type Picked = 'shape' | 'image' | 'ground' | `extra-${number}` | null
 
 interface Props {
   /** Each text layer's outlines and colour. */
@@ -48,6 +63,14 @@ interface Props {
   onRotate: (id: number, deg: number) => void
   /** The shape's outline in board pixels, when there is one: what a click on the board picks, and the outline drawn when picked. */
   shape?: string | null
+  /** The extra flat shapes, bottom first, as path data in board pixels. */
+  extras?: { id: number; d: string }[]
+  /** The text being typed into on the board, with what the overlay needs to sit on the drawn letters. */
+  editing?: TextEdit | null
+  /** Double-click on a text starts editing it on the board. */
+  onEdit?: (id: number) => void
+  onEditText?: (text: string) => void
+  onEditDone?: () => void
   /** A photo or video is on the board. */
   hasPhoto: boolean
   /** The non-text layer picked, outlined on the board. */
@@ -80,7 +103,7 @@ function snapTo(edges: number[], lines: number[], reach: number) {
 }
 
 /** The artboard: live vector paths over the photo. Selection, grid and safe area are drawn here only and never export. */
-export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, glow, view, boxes, selected, editable, onSelect, onClear, onMove, shape, hasPhoto, picked, onPick, onResize, onRotate, snaps, grid, safe }: Props) {
+export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, glow, view, boxes, selected, editable, onSelect, onClear, onMove, shape, extras = [], editing, onEdit, onEditText, onEditDone, hasPhoto, picked, onPick, onResize, onRotate, snaps, grid, safe }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
@@ -121,8 +144,13 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
   const shapePath = useMemo(() => (shape ? new Path2D(shape) : null), [shape])
   const layerAt = (p: { x: number; y: number }): Exclude<Picked, null> => {
     if (shapePath && document.createElement('canvas').getContext('2d')!.isPointInPath(shapePath, p.x, p.y, 'evenodd')) return hasPhoto ? 'image' : 'shape'
-    return hasPhoto && !shape ? 'image' : 'ground'
+    if (hasPhoto && !shape) return 'image'
+    // The extra shapes lie under the main one, so the topmost that holds the point wins.
+    const ctx = document.createElement('canvas').getContext('2d')!
+    for (let i = extras.length - 1; i >= 0; i--) if (ctx.isPointInPath(new Path2D(extras[i].d), p.x, p.y, 'evenodd')) return `extra-${extras[i].id}`
+    return 'ground'
   }
+  const pickedExtra = typeof picked === 'string' && picked.startsWith('extra-') ? extras.find((e) => `extra-${e.id}` === picked) : undefined
   const all = useMemo(() => (view.outline || view.points ? pathData(loops, frame) : ''), [loops, frame, view.outline, view.points])
   const ghost = useMemo(() => (view.ghost ? pathData(source, frame) : ''), [source, frame, view.ghost])
 
@@ -347,7 +375,9 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
 
           {editable && picked && (
             <g aria-hidden="true" pointerEvents="none">
-              {shape && picked !== 'ground' ? (
+              {pickedExtra ? (
+                <path d={pickedExtra.d} fill="none" stroke={PICK} strokeWidth={2 * px} fillRule="evenodd" />
+              ) : shape && picked !== 'ground' ? (
                 <path d={shape} fill="none" stroke={PICK} strokeWidth={2 * px} fillRule="evenodd" />
               ) : (
                 <rect x={px} y={px} width={w - 2 * px} height={h - 2 * px} fill="none" stroke={PICK} strokeWidth={2 * px} />
@@ -368,6 +398,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
                 stroke={selected.includes(b.id) ? PICK : undefined}
                 strokeWidth={px * 1.5}
                 onPointerDown={(e) => down(e, b)}
+                onDoubleClick={() => onEdit?.(b.id)}
                 onPointerMove={move}
                 onPointerUp={up}
                 onPointerCancel={up}
@@ -415,8 +446,60 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
           {snapped.x !== null && <line x1={snapped.x} x2={snapped.x} y1={0} y2={h} stroke="#ff4d8d" strokeWidth={px} pointerEvents="none" />}
           {snapped.y !== null && <line x1={0} x2={w} y1={snapped.y} y2={snapped.y} stroke="#ff4d8d" strokeWidth={px} pointerEvents="none" />}
         </svg>
+        {editing && <EditBox edit={editing} box={boxes.find((b) => b.id === editing.id)} zoom={zoom} onText={onEditText} onDone={onEditDone} />}
       </div>
     </div>
+  )
+}
+
+/**
+ * Typing on the board: a see-through text field laid over the drawn letters in the same font, size, leading
+ * and spacing, so the caret and selection land on them while the board redraws the type underneath.
+ */
+function EditBox({ edit, box, zoom, onText, onDone }: { edit: TextEdit; box?: Box; zoom: number; onText?: (t: string) => void; onDone?: () => void }) {
+  const field = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    field.current?.focus()
+    field.current?.select()
+  }, [edit.id])
+  if (!box) return null
+  const size = edit.fontSize * zoom
+  const line = edit.lineHeight * size
+  // A CSS line centres the letters in it; the board's box starts at the top of the first line's letters.
+  const top = box.y * zoom - (line - edit.extent * size) / 2
+  const width = edit.wrap ? box.w * zoom : Math.max(box.w * zoom + size, size * 2)
+  const left = edit.wrap || edit.align === 'left' ? box.x * zoom : edit.align === 'right' ? box.x * zoom + box.w * zoom - width : box.x * zoom + (box.w * zoom - width) / 2
+  return (
+    <textarea
+      ref={field}
+      className="edit-box"
+      aria-label="Edit text"
+      spellCheck={false}
+      value={edit.text}
+      onChange={(e) => onText?.(e.target.value)}
+      onBlur={onDone}
+      onKeyDown={(e) => {
+        // Escape, or ⌘Return, ends typing; Return alone is a new line.
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+          e.preventDefault()
+          e.stopPropagation()
+          onDone?.()
+        }
+      }}
+      style={{
+        left,
+        top,
+        width,
+        height: box.h * zoom + (line - edit.extent * size) + size * 0.2,
+        fontSize: size,
+        lineHeight: `${line}px`,
+        letterSpacing: `${edit.tracking}em`,
+        textAlign: edit.align,
+        whiteSpace: edit.wrap ? 'pre-wrap' : 'pre',
+        transform: box.rotate ? `rotate(${box.rotate}deg)` : undefined,
+        transformOrigin: `${box.x * zoom + (box.w * zoom) / 2 - left}px ${box.y * zoom + (box.h * zoom) / 2 - top}px`,
+      }}
+    />
   )
 }
 

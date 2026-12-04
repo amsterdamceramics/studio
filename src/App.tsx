@@ -50,7 +50,7 @@ import { IconButton, Panel, Reset, Section, Segmented, Slider, Toggle } from './
 import { SwapIcon, AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
 import { outer, type TextBox } from './ui/box'
 import { dropMedia, getMedia, mediaKey, putMedia } from './ui/media'
-import { Stage, type Picked, type View } from './ui/Stage'
+import { Stage, type Picked, type TextEdit, type View } from './ui/Stage'
 
 /**
  * Boards by shape. The short side is 1080 px, so the grid's margins mean the same on every board; a print
@@ -100,6 +100,8 @@ interface TextLayer {
   opacity?: number
   /** The colour this text turns where the shape covers it, as if the shape cut through it. Unset keeps it one colour. */
   inside?: string
+  /** A fixed text box width in board pixels: long lines wrap to it. Unset grows the box with the longest line. */
+  box?: number
 }
 
 /** A column and row grid like Figma's stretch layout grids, in board pixels. */
@@ -236,9 +238,10 @@ function render(ts: TypeSetter, type: Type, layers: TextLayer[], grid: Grid, par
   const fr = frameAt(motion, (phase * cycles) % 1, params, rest)
   const set = shown.map((layer) => {
     const setting = layer.style === 'plain' ? { tracking: PLAIN_TYPE.tracking, lineHeight: layer.lineHeight } : BRAND_TYPE
-    const layout = ts.layout({ text: layer.text, align: layer.align, textCase: 'none', ...setting })
+    const width = layer.box && board.w ? layer.box / (layer.fontSize / EM) : undefined
+    const layout = ts.layout({ text: layer.text, align: layer.align, textCase: 'none', width, ...setting })
     if (layer.style === 'plain') return { layer, layout, loops: layout.source, nodes: layout.source.reduce((n, l) => n + l.segs.length, 0), ms: 0 }
-    const key = motion === 'off' ? JSON.stringify([layer.text, layer.align, params]) : ''
+    const key = motion === 'off' ? JSON.stringify([layer.text, layer.align, params, width]) : ''
     let res = key ? shapes.get(key) : undefined
     if (!res) {
       res = organic(layout.pieces, layout.source, fr.params, fr.mod(layout.box))
@@ -311,6 +314,8 @@ export default function App() {
   const [picked, setPicked] = useState<Picked>(null)
   // The layers list stays folded until it is opened by hand, so it never pushes the settings down.
   const [layersOpen, setLayersOpen] = useState(false)
+  // The text being typed into on the board, after a double-click.
+  const [editing, setEditing] = useState<number | null>(null)
   const setSelected = (id: number) => {
     setSelection([id])
     setPicked(null)
@@ -326,7 +331,23 @@ export default function App() {
     if (kind === 'ground') return clear()
     setSelection([])
     setPicked(kind)
-    setLeftOpen(kind === 'shape' ? 'Shapes' : 'Photo')
+    setLeftOpen(kind === 'image' ? 'Photo' : 'Shapes')
+    // An extra shape's controls are further down the Shapes card, so they are brought into view.
+    if (kind.startsWith('extra-')) setTimeout(() => document.querySelector(`[data-extra="${kind}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
+  }
+  /** Deletes the picked shape: an extra one goes, the main one turns back to the plain ground. */
+  const deleteShape = () => {
+    if (typeof picked === 'string' && picked.startsWith('extra-')) {
+      setExtras((all) => all.filter((x) => `extra-${x.id}` !== picked))
+      setPicked(null)
+      return true
+    }
+    if (picked === 'shape' && (crop === 'blob' || crop === 'window')) {
+      setCrop('full')
+      setPicked(null)
+      return true
+    }
+    return false
   }
   const [grid, setGrid] = useState<Grid>(DEFAULT_GRID)
   const [guides, setGuides] = useState({ grid: false, safe: false })
@@ -715,6 +736,7 @@ export default function App() {
     if (e.shiftKey && !mod && k === 'g' && fixed.w) return setGuides((g) => ({ ...g, grid: !g.grid })), true
     if (e.shiftKey && !mod && k === 's' && story) return setGuides((g) => ({ ...g, safe: !g.safe })), true
     if (mod && !e.shiftKey && k === 'a' && fixed.w) return setSelection(layers.map((l) => l.id)), true
+    if ((k === 'backspace' || k === 'delete') && !mod && picked && picked !== 'ground' && picked !== 'image') return deleteShape()
     if ((k === 'backspace' || k === 'delete') && !mod && fixed.w && !none && chosen.length < layers.length) return deleteLayer(), true
     if (k === 't' && !mod && !e.shiftKey && fixed.w) return addLayer(), true
     // ⌘C and ⌘V carry the selected texts, or the picked shape, into another sketch. ⌘D pastes a copy in place.
@@ -894,6 +916,21 @@ export default function App() {
   // Where there is a shape, each text sits in front of it or behind it. Older designs had one switch for the moving window.
   const hasShape = crop === 'window' || crop === 'blob'
   const isBehind = (l: TextLayer) => hasShape && (l.behind ?? (crop === 'window' && hideType))
+  const editLayer = editing !== null && fixed.w ? layers.find((l) => l.id === editing) : undefined
+  const editEdit: TextEdit | null =
+    editLayer && ts
+      ? {
+          id: editLayer.id,
+          text: editLayer.text,
+          fontSize: editLayer.fontSize,
+          lineHeight: editLayer.style === 'plain' ? editLayer.lineHeight : BRAND_TYPE.lineHeight,
+          tracking: editLayer.style === 'plain' ? PLAIN_TYPE.tracking : BRAND_TYPE.tracking,
+          align: editLayer.align,
+          wrap: !!editLayer.box,
+          extent: (ts.font.ascender - ts.font.descender) / ts.font.unitsPerEm,
+        }
+      : null
+  const stageExtras = useMemo(() => (out ? underFor(out).map((u, i) => ({ id: extras[i].id, d: pathData(u.loops, out.frame) })) : []), [out, underFor, extras])
   const stageShape = useMemo(() => {
     const loops = out && hasShape ? cropFor(out) : null
     return out && loops ? pathData(loops, out.frame) : null
@@ -1281,12 +1318,17 @@ export default function App() {
         {shown.filter((l) => !isBehind(l)).map(textRow)}
         {photo ? layerRow('image', photo.video ? 'Video' : 'Photo', LAYOUTS.find((l) => l.id === crop)?.label ?? '') : hasShape && layerRow('shape', 'Shape', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
         {shown.filter(isBehind).map(textRow)}
+        {[...extras].reverse().map((e) => layerRow(`extra-${e.id}`, `Shape ${extras.indexOf(e) + 2}`, e.blob ? 'Clay shape' : (WINDOW_STYLES.find((w) => w.id === e.form.style)?.label ?? '')))}
         {fixed.w > 0 && (
           <div className="list-bar">
             <IconButton label="Add text (T)" onClick={addLayer}>
               <Plus />
             </IconButton>
-            <IconButton label={many ? 'Delete the selected texts (⌫)' : 'Delete this text (⌫)'} onClick={deleteLayer} disabled={none || !!picked || layers.length < 2 || chosen.length >= layers.length}>
+            <IconButton
+              label={picked === 'shape' || picked?.startsWith('extra-') ? 'Delete this shape (⌫)' : many ? 'Delete the selected texts (⌫)' : 'Delete this text (⌫)'}
+              onClick={() => deleteShape() || deleteLayer()}
+              disabled={picked === 'shape' || picked?.startsWith('extra-') ? false : none || !!picked || layers.length < 2 || chosen.length >= layers.length}
+            >
               <Minus />
             </IconButton>
             <button type="button" className="link" title="⌘A" onClick={() => {
@@ -1528,6 +1570,27 @@ export default function App() {
           </div>
           {fixed.w > 0 && !many && (
             <div className="field">
+              <span className="field-label" title="Auto width grows with the longest line; a fixed width wraps long lines onto the next one">Text box</span>
+              <Segmented
+                label="Text box"
+                value={layer.box ? 'fixed' : 'auto'}
+                onChange={(v) => {
+                  // A fixed box starts as wide as the text is now, so nothing jumps.
+                  const now = out?.boxes.find((b) => b.id === layer.id)?.w ?? 480
+                  setL('box', v === 'fixed' ? Math.max(8, Math.round(now / 8) * 8) : undefined)
+                }}
+                options={[
+                  { id: 'auto', label: 'Auto width' },
+                  { id: 'fixed', label: 'Fixed width' },
+                ]}
+              />
+            </div>
+          )}
+          {fixed.w > 0 && !many && layer.box && (
+            <Slider label="Box width" hint="Long lines wrap to fit. Double-click the text on the board to type" value={layer.box} min={64} max={fixed.w} step={8} reset={layer.box} format={(v) => `${v} px`} onChange={(v) => setL('box', v)} />
+          )}
+          {fixed.w > 0 && !many && (
+            <div className="field">
               <span className="field-label">Place</span>
               <div className="place-groups">
                 <div className="segmented" role="group" aria-label="Place across the board">
@@ -1734,11 +1797,11 @@ export default function App() {
                   const set = (next: Partial<ExtraShape>) => setExtras((all) => all.map((x) => (x.id === e.id ? { ...x, ...next } : x)))
                   const form = (next: Partial<WindowShape>) => set({ form: { ...e.form, ...next } })
                   return (
-                    <div key={e.id} className="extra-shape">
+                    <div key={e.id} className={`extra-shape ${picked === `extra-${e.id}` ? 'on' : ''}`} data-extra={`extra-${e.id}`} onPointerDown={() => picked !== `extra-${e.id}` && setPicked(`extra-${e.id}`)}>
                       <span className="field-label with-action">
                         Shape {n + 2}
-                        <button type="button" className="link" onClick={() => setExtras((all) => all.filter((x) => x.id !== e.id))}>
-                          Remove
+                        <button type="button" className="link" title="Delete this shape (or pick it and press ⌫)" onClick={() => setExtras((all) => all.filter((x) => x.id !== e.id))}>
+                          Delete
                         </button>
                       </span>
                       <select
@@ -2065,6 +2128,16 @@ export default function App() {
             onSelect={pick}
             onClear={clear}
             shape={stageShape}
+            extras={stageExtras}
+            editing={editEdit}
+            onEdit={(id) => {
+              setSelection([id])
+              setPicked(null)
+              setLeftOpen('Text')
+              setEditing(id)
+            }}
+            onEditText={(t) => editing !== null && setLayers((all) => all.map((l) => (l.id === editing ? { ...l, text: t } : l)))}
+            onEditDone={() => setEditing(null)}
             hasPhoto={!!photo}
             picked={picked}
             onPick={pickLayer}

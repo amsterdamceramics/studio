@@ -23,6 +23,8 @@ export interface TextOptions {
   tracking: number
   /** Line pitch in em. */
   lineHeight: number
+  /** A fixed box width, in engine units: lines wrap at spaces to fit it, and alignment works within it. Unset sizes the box to the longest line. */
+  width?: number
 }
 
 export interface Layout {
@@ -127,7 +129,31 @@ export class TypeSetter {
     const pitch = Math.round(o.lineHeight * EM)
     const track = o.tracking * EM
     const cased = o.textCase === 'upper' ? o.text.toUpperCase() : o.textCase === 'lower' ? o.text.toLowerCase() : o.text
-    const lines = cased.split('\n')
+    const measure = (line: string) => {
+      const glyphs = Array.from(line).map((ch) => font.charToGlyph(ch))
+      let x = 0
+      for (let i = 0; i < glyphs.length; i++) {
+        x += (glyphs[i].advanceWidth ?? 0) * k + track
+        if (i < glyphs.length - 1) x += this.kern(glyphs[i].index, glyphs[i + 1].index) * k
+      }
+      return glyphs.length ? x - track : 0
+    }
+    // In a fixed box each paragraph is broken at spaces, word by word, as soon as the next word would not fit.
+    // A single word longer than the box stays whole and runs past it.
+    const lines = cased.split('\n').flatMap((para) => {
+      if (!o.width) return [para]
+      const out: string[] = []
+      let cur = ''
+      for (const word of para.split(' ')) {
+        const next = cur ? `${cur} ${word}` : word
+        if (cur && measure(next) > o.width) {
+          out.push(cur)
+          cur = word
+        } else cur = next
+      }
+      out.push(cur)
+      return out
+    })
 
     const rows = lines.map((line) => {
       // Per-character lookup: opentype.js cannot run this font's contextual substitutions, and the brand sets no ligatures.
@@ -141,7 +167,7 @@ export class TypeSetter {
       }
       return { glyphs, xs, width: glyphs.length ? x - track : 0 }
     })
-    const width = Math.max(1, ...rows.map((r) => r.width))
+    const width = o.width ?? Math.max(1, ...rows.map((r) => r.width))
 
     const pieces: Piece[] = []
     const source: BezierLoop[] = []
