@@ -1825,6 +1825,7 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+                {extras.length > 0 && (crop === 'window' || crop === 'blob') && <div className="group-head">Shape 1</div>}
                 {crop === 'window' && (
                   <>
                     <select className="select" aria-label="Window style" value={windowShape.style} onChange={(e) => setWindowShape({ ...windowShape, style: e.target.value as WindowStyle })}>
@@ -1839,7 +1840,7 @@ export default function App() {
                     {windowShape.style === 'islands' && (
                       <Slider label="Spread" hint="1 scatters the islands over the board; lower gathers them into one group that drifts around together" value={windowShape.spread ?? 1} reset={1} onChange={(v) => setWindowShape({ ...windowShape, spread: v })} />
                     )}
-                    <Slider label={photo ? 'Amount of photo' : 'Amount of colour'} value={windowShape.size} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, size: v })} />
+                    <Slider label="Amount" hint={photo ? 'How much of the photo shows' : 'How much of the board the shape covers'} value={windowShape.size} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, size: v })} />
                     <Slider
                       label="Speed"
                       note={
@@ -1856,7 +1857,7 @@ export default function App() {
                       onChange={setShapeSpeed}
                     />
                     <div className="field">
-                      <span className="field-label">Shape {windowShape.seed}</span>
+                      <span className="field-label">Variation {windowShape.seed}</span>
                       <button type="button" className="btn" onClick={() => setWindowShape({ ...windowShape, seed: windowShape.seed + 1 })}>New shape</button>
                     </div>
                   </>
@@ -1867,7 +1868,7 @@ export default function App() {
                     <Slider label="Left to right" value={blob.x ?? 0} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setBlob({ ...blob, x: v || undefined })} />
                     <Slider label="Top to bottom" value={blob.y ?? 0} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setBlob({ ...blob, y: v || undefined })} />
                     <div className="field">
-                      <span className="field-label">Shape {blob.seed}</span>
+                      <span className="field-label">Variation {blob.seed}</span>
                       <button type="button" className="btn" onClick={() => setBlob({ ...blob, seed: blob.seed + 1 })}>New shape</button>
                     </div>
                     <div className="field-label">Shape motion</div>
@@ -1916,18 +1917,17 @@ export default function App() {
                   </>
                 )}
                 {crop === 'letters' && <p className="motion-hint">The photo shows through the type. Use big, heavy type so it reads.</p>}
-                              <div className="field-label">More shapes</div>
                 {extras.map((e, n) => {
                   const set = (next: Partial<ExtraShape>) => setExtras((all) => all.map((x) => (x.id === e.id ? { ...x, ...next } : x)))
                   const form = (next: Partial<WindowShape>) => set({ form: { ...e.form, ...next } })
                   return (
                     <div key={e.id} className={`extra-shape ${picked === `extra-${e.id}` ? 'on' : ''}`} data-extra={`extra-${e.id}`} onPointerDown={() => picked !== `extra-${e.id}` && setPicked(`extra-${e.id}`)}>
-                      <span className="field-label with-action">
-                        Shape {n + 2}
-                        <button type="button" className="link" title="Delete this shape (or pick it and press ⌫)" onClick={() => setExtras((all) => all.filter((x) => x.id !== e.id))}>
-                          Delete
-                        </button>
-                      </span>
+                      <div className="group-head">
+                        <span>Shape {n + 2}</span>
+                        <IconButton label={`Delete shape ${n + 2} (or pick it and press ⌫)`} onClick={() => setExtras((all) => all.filter((x) => x.id !== e.id))}>
+                          <Minus />
+                        </IconButton>
+                      </div>
                       <select
                         className="select"
                         aria-label={`Shape ${n + 2} type`}
@@ -1954,7 +1954,7 @@ export default function App() {
                         </>
                       )}
                       <div className="field">
-                        <span className="field-label">Shape</span>
+                        <span className="field-label">Variation {e.blob ? e.blob.seed : e.form.seed}</span>
                         <button type="button" className="btn" onClick={() => (e.blob ? set({ blob: { ...e.blob, seed: e.blob.seed + 1 } }) : form({ seed: e.form.seed + 1 }))}>
                           New shape
                         </button>
@@ -1964,7 +1964,7 @@ export default function App() {
                 })}
                 <button
                   type="button"
-                  className="btn"
+                  className="btn add-shape"
                   title="A flat-colour shape under the main shape and the type"
                   onClick={() => {
                     const id = Math.max(0, ...extras.map((x) => x.id)) + 1
@@ -1973,7 +1973,7 @@ export default function App() {
                     setExtras([...extras, { id, fill, form: { style: 'islands', size: 0.4, seed: id + 6, round: 0.5 } }])
                   }}
                 >
-                  Add shape
+                  <Plus /> Add shape
                 </button>
               </Section>
             )}

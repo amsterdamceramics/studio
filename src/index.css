@@ -1253,8 +1253,26 @@ input[type='range']:active::-webkit-slider-thumb {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+/* The heading of one item in a card, with its own action on the right: read first when scanning. */
+.group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.add-shape {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 /* An extra shape picked on the board: its controls are marked like the picked outline. */
