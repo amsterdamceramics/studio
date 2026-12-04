@@ -714,12 +714,13 @@ export default function App() {
     restore(target)
   }
   /** Arrow keys move the selected text on a fixed board, 1 px at a time, 10 with shift. */
+  /** Arrow keys move every selected text together. */
   const nudge = (key: string, by: number) => {
-    const box = fixed.w && !none ? out?.boxes.find((b) => b.id === layer.id) : null
-    if (!box) return false
+    const moving = fixed.w && !none ? (out?.boxes.filter((b) => isChosen(b.id)) ?? []) : []
+    if (!moving.length) return false
     const dx = key === 'ArrowLeft' ? -by : key === 'ArrowRight' ? by : 0
     const dy = key === 'ArrowUp' ? -by : key === 'ArrowDown' ? by : 0
-    moveLayer(layer.id, Math.round(box.x + dx), Math.round(box.y + dy))
+    for (const box of moving) moveLayer(box.id, Math.round(box.x + dx), Math.round(box.y + dy))
     return true
   }
   const clear = () => {
@@ -2163,6 +2164,11 @@ export default function App() {
             picked={picked}
             onPick={pickLayer}
             onMove={moveLayer}
+            onSelectMany={(ids) => {
+              setSelection(ids)
+              setPicked(null)
+              if (ids.length) setLeftOpen('Text')
+            }}
             onResize={(id, box, x, y) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, box, x, y } : l)))}
             onRotate={(id, rotate) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, rotate } : l)))}
             snaps={snaps}

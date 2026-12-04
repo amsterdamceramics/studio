@@ -57,6 +57,8 @@ interface Props {
   /** A click on the empty board lets go of the selection. */
   onClear: () => void
   onMove: (id: number, x: number, y: number) => void
+  /** Dragging a box over empty board selects every text it touches. */
+  onSelectMany?: (ids: number[]) => void
   /** Side and corner handles: a new box width (steps of 8 px) the text wraps to, and the place that keeps the other side still. */
   onResize: (id: number, width: number, x: number, y: number) => void
   /** Dragging just outside a corner turns the text, in whole degrees; shift snaps to 15°. */
@@ -103,7 +105,7 @@ function snapTo(edges: number[], lines: number[], reach: number) {
 }
 
 /** The artboard: live vector paths over the photo. Selection, grid and safe area are drawn here only and never export. */
-export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, glow, view, boxes, selected, editable, onSelect, onClear, onMove, shape, extras = [], editing, onEdit, onEditText, onEditDone, hasPhoto, picked, onPick, onResize, onRotate, snaps, grid, safe }: Props) {
+export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, glow, view, boxes, selected, editable, onSelect, onClear, onMove, onSelectMany, shape, extras = [], editing, onEdit, onEditText, onEditDone, hasPhoto, picked, onPick, onResize, onRotate, snaps, grid, safe }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
@@ -189,15 +191,21 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
     return out
   }, [safe, px])
 
-  const drag = useRef<{ id: number; px: number; py: number; box: Box; moved: boolean } | null>(null)
+  // A drag moves every selected text together; `boxes` holds where each one started.
+  const drag = useRef<{ id: number; px: number; py: number; boxes: Box[]; moved: boolean } | null>(null)
+  // Drag-to-select on empty board, in board pixels; `base` is the selection it adds to with shift held.
+  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number; base: number[]; moved: boolean } | null>(null)
   const [snapped, setSnapped] = useState<{ x: number | null; y: number | null }>({ x: null, y: null })
   const down = (e: PointerEvent<SVGRectElement>, box: Box) => {
     e.currentTarget.setPointerCapture(e.pointerId)
     const add = e.shiftKey || e.metaKey || e.ctrlKey
-    onSelect(box.id, add)
-    // Shift-clicking only changes the selection; dragging moves the one text under the pointer.
+    // As in Figma: pressing on a text that is already part of the selection keeps the selection, so the group can be dragged.
+    const inGroup = !add && selected.includes(box.id) && selected.length > 1
+    if (!inGroup) onSelect(box.id, add)
+    // Shift-clicking only changes the selection.
     if (add) return
-    drag.current = { id: box.id, px: e.clientX, py: e.clientY, box, moved: false }
+    const ids = inGroup ? selected : [box.id]
+    drag.current = { id: box.id, px: e.clientX, py: e.clientY, boxes: boxes.filter((b) => ids.includes(b.id)), moved: false }
   }
   const move = (e: PointerEvent<SVGRectElement>) => {
     const d = drag.current
@@ -206,18 +214,23 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
     const dy = (e.clientY - d.py) / zoom
     if (!d.moved && Math.hypot(dx, dy) * zoom < 3) return
     d.moved = true
-    let x = d.box.x + dx
-    let y = d.box.y + dy
-    // A turned text snaps by the upright box around it. Alt holds off snapping, as in Figma.
-    const o = outer({ ...d.box, x, y })
-    const sx = e.altKey ? null : snapTo([o.x, o.x + o.w / 2, o.x + o.w], snaps.x, SNAP / zoom)
-    const sy = e.altKey ? null : snapTo([o.y, o.y + o.h / 2, o.y + o.h], snaps.y, SNAP / zoom)
-    if (sx) x += sx.d
-    if (sy) y += sy.d
+    // The group snaps by the upright box around all of it; a turned text by the upright box around it. Alt holds off snapping, as in Figma.
+    const os = d.boxes.map((b) => outer({ ...b, x: b.x + dx, y: b.y + dy }))
+    const ox = Math.min(...os.map((o) => o.x))
+    const oy = Math.min(...os.map((o) => o.y))
+    const ow = Math.max(...os.map((o) => o.x + o.w)) - ox
+    const oh = Math.max(...os.map((o) => o.y + o.h)) - oy
+    const sx = e.altKey ? null : snapTo([ox, ox + ow / 2, ox + ow], snaps.x, SNAP / zoom)
+    const sy = e.altKey ? null : snapTo([oy, oy + oh / 2, oy + oh], snaps.y, SNAP / zoom)
+    const mx = dx + (sx?.d ?? 0)
+    const my = dy + (sy?.d ?? 0)
     setSnapped({ x: sx?.line ?? null, y: sy?.line ?? null })
-    onMove(d.id, Math.round(x), Math.round(y))
+    for (const b of d.boxes) onMove(b.id, Math.round(b.x + mx), Math.round(b.y + my))
   }
   const up = () => {
+    // A click without a drag on a text inside a group selects just that text, as in Figma.
+    const d = drag.current
+    if (d && !d.moved && d.boxes.length > 1) onSelect(d.id, false)
     drag.current = null
     setSnapped({ x: null, y: null })
   }
@@ -283,8 +296,35 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
           role="img"
           aria-label="Generated typography preview"
           onPointerDown={(e) => {
-            if (editable && !(e.target as Element).classList.contains('text-box')) onPick(layerAt(pointAt(e)))
+            if (!editable || (e.target as Element).classList.contains('text-box') || e.target !== e.currentTarget && (e.target as Element).closest('[data-handle]')) return
+            // Pressing on the board starts a selection box; a press without a drag picks the layer under the pointer.
+            const p = pointAt(e)
+            e.currentTarget.setPointerCapture(e.pointerId)
+            setMarquee({ x0: p.x, y0: p.y, x1: p.x, y1: p.y, base: e.shiftKey || e.metaKey || e.ctrlKey ? selected : [], moved: false })
           }}
+          onPointerMove={(e) => {
+            if (!marquee) return
+            const p = pointAt(e)
+            const moved = marquee.moved || Math.hypot(p.x - marquee.x0, p.y - marquee.y0) * zoom > 4
+            const m = { ...marquee, x1: p.x, y1: p.y, moved }
+            setMarquee(m)
+            if (!moved) return
+            const x0 = Math.min(m.x0, m.x1)
+            const y0 = Math.min(m.y0, m.y1)
+            const x1 = Math.max(m.x0, m.x1)
+            const y1 = Math.max(m.y0, m.y1)
+            const hit = boxes.filter((b) => {
+              const o = outer(b)
+              return o.x < x1 && o.x + o.w > x0 && o.y < y1 && o.y + o.h > y0
+            })
+            onSelectMany?.([...new Set([...m.base, ...hit.map((b) => b.id)])])
+          }}
+          onPointerUp={(e) => {
+            if (!marquee) return
+            if (!marquee.moved) onPick(layerAt(pointAt(e)))
+            setMarquee(null)
+          }}
+          onPointerCancel={() => setMarquee(null)}
         >
           {view.ghost && <path d={ghost} fill="none" stroke={ink} strokeOpacity={0.35} strokeWidth={px} strokeDasharray={`${3 * px} ${3 * px}`} />}
           {typeClip && (
@@ -447,6 +487,18 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
                 />
               ))}
             </g>
+          )}
+          {marquee?.moved && (
+            <rect
+              x={Math.min(marquee.x0, marquee.x1)}
+              y={Math.min(marquee.y0, marquee.y1)}
+              width={Math.abs(marquee.x1 - marquee.x0)}
+              height={Math.abs(marquee.y1 - marquee.y0)}
+              fill="rgba(13, 153, 255, 0.08)"
+              stroke={PICK}
+              strokeWidth={px}
+              pointerEvents="none"
+            />
           )}
           {snapped.x !== null && <line x1={snapped.x} x2={snapped.x} y1={0} y2={h} stroke="#ff4d8d" strokeWidth={px} pointerEvents="none" />}
           {snapped.y !== null && <line x1={0} x2={w} y1={snapped.y} y2={snapped.y} stroke="#ff4d8d" strokeWidth={px} pointerEvents="none" />}
