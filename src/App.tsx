@@ -90,6 +90,8 @@ interface TextLayer {
   lineHeight: number
   /** Leading for clay type; unset is the brand's 95%. Kept apart from plain leading so switching style keeps each. */
   clayLeading?: number
+  /** Edge glow on clay type, 0..1: the colour is solid at the outline and fades to clear inside the letters. Unset is a flat fill. */
+  glow?: number
   fill: string
   /** Top-left of the text box on a fixed board, in board pixels; null places it by its alignment, centred top to bottom. */
   x: number | null
@@ -679,7 +681,7 @@ export default function App() {
   }
   const useSaved = (t: SavedTemplate<Design>) => {
     // Older files may miss settings added since; those keep what is on the board now.
-    apply({ ...snap, shapeOpacity: undefined, shapeGlow: undefined, extras: undefined, photoOpacity: undefined, ...t.design, photo, trim })
+    apply({ ...snap, ...UNSET, ...t.design, photo, trim })
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && t.design.type?.board === 'story' }))
   }
@@ -755,7 +757,7 @@ export default function App() {
     if (k === '\\' && mod) return setPanels((p) => (p.left || p.right ? { left: false, right: false } : { left: true, right: true })), true
     return false
   }
-  const keys = useRef({ undo, redo, nudge, clear, shortcut, step: (_: number) => false })
+  const keys = useRef({ undo, redo, nudge, clear, shortcut, step: (_: number): boolean => false })
   useEffect(() => {
     keys.current = { undo, redo, nudge, clear, shortcut, step: stepSketch }
   })
@@ -942,17 +944,22 @@ export default function App() {
     lettersOnly
       ? []
       : o.paints.map((p) => {
-          const behind = isBehind(layers.find((l) => l.id === p.id) ?? layers[0])
-          const opacity = layers.find((l) => l.id === p.id)?.opacity ?? 1
-          // Seen through the shape, a faded text is first mixed with the ground, then the shape goes over it.
-          const inside = hasShape && !photo ? layers.find((l) => l.id === p.id)?.inside : undefined
-          // A colour inside the shape wins over arrange: outside the shape the text keeps its colour, inside it turns.
-          // Under a glow nothing is hidden or recoloured: the shape is clear in the middle and the glow lies over the text.
-          if (glowing) return { ...p, behind: false, under: behind || !!inside, opacity: opacity < 1 ? opacity : undefined }
-          if (inside) return { ...p, behind: true, through: inside, opacity: opacity < 1 ? opacity : undefined }
-          const through = behind && !photo && shapeOpacity < 1 ? mix(shapeFill, opacity < 1 ? mix(p.fill, background, opacity) : p.fill, shapeOpacity) : undefined
-          return { ...p, behind, through, opacity: opacity < 1 ? opacity : undefined }
+          const l = layers.find((x) => x.id === p.id)
+          const glow = l?.style === 'clay' && l.glow ? (l.glow * 0.12 * l.fontSize) / o.frame.scale : undefined
+          return { ...paintOf(p), glow }
         })
+  const paintOf = (p: Output['paints'][number]) => {
+    const behind = isBehind(layers.find((l) => l.id === p.id) ?? layers[0])
+    const opacity = layers.find((l) => l.id === p.id)?.opacity ?? 1
+    // Seen through the shape, a faded text is first mixed with the ground, then the shape goes over it.
+    const inside = hasShape && !photo ? layers.find((l) => l.id === p.id)?.inside : undefined
+    // A colour inside the shape wins over arrange: outside the shape the text keeps its colour, inside it turns.
+    // Under a glow nothing is hidden or recoloured: the shape is clear in the middle and the glow lies over the text.
+    if (glowing) return { ...p, behind: false, under: behind || !!inside, opacity: opacity < 1 ? opacity : undefined }
+    if (inside) return { ...p, behind: true, through: inside, opacity: opacity < 1 ? opacity : undefined }
+    const through = behind && !photo && shapeOpacity < 1 ? mix(shapeFill, opacity < 1 ? mix(p.fill, background, opacity) : p.fill, shapeOpacity) : undefined
+    return { ...p, behind, through, opacity: opacity < 1 ? opacity : undefined }
+  }
 
   // Sketches: layouts saved while exploring, kept side by side so a direction can be picked later.
   // Like templates they carry the design but not the photo; each keeps a small picture of how it looked.
@@ -1022,7 +1029,7 @@ export default function App() {
       photo?.video?.pause()
       if (next?.video) setPlaying(true)
     }
-    apply({ ...snap, shapeOpacity: undefined, shapeGlow: undefined, extras: undefined, photoOpacity: undefined, ...x.design, photo: next, trim: nextTrim })
+    apply({ ...snap, ...UNSET, ...x.design, photo: next, trim: nextTrim })
     setOpenedWith(mediaKey(next?.file))
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && x.design.type?.board === 'story' }))
@@ -1697,6 +1704,9 @@ export default function App() {
           )}
           {!lettersOnly && (
             <Slider label="Opacity" value={layer.opacity ?? 1} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setL('opacity', solid(v))} />
+          )}
+          {layer.style === 'clay' && (
+            <Slider label="Edge glow" hint="The text colour is solid at the outline of each letter and fades to clear inside it" value={layer.glow ?? 0} min={0} max={1} step={0.05} reset={0} format={(v) => (v ? `${Math.round(v * 100)}%` : 'Off')} onChange={(v) => setL('glow', v || undefined)} />
           )}
           </>
           )}
@@ -2449,6 +2459,9 @@ function storeTemplates(list: SavedTemplate<unknown>[]) {
 }
 
 /** Brand colour pairs: ground, the shape on it, and the type. Clay and acid, both ways round, come first. */
+/** Optional design fields a sketch may leave out: cleared first, so an older sketch does not keep the last one's. */
+const UNSET = { shapeOpacity: undefined, shapeGlow: undefined, extras: undefined, photoOpacity: undefined }
+
 const COMBOS = [
   { id: 'acid-clay', label: 'Acid, clay', title: 'Acid ground, clay shapes, black type', ground: '#C7FF00', shape: '#B4A48A', more: '#968FC1', text: '#000000' },
   { id: 'clay-acid', label: 'Clay, acid', title: 'Clay ground, acid shapes, black type', ground: '#B4A48A', shape: '#C7FF00', more: '#968FC1', text: '#000000' },

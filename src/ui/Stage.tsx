@@ -29,7 +29,7 @@ export type Picked = 'shape' | 'image' | 'ground' | `extra-${number}` | null
 
 interface Props {
   /** Each text layer's outlines and colour. */
-  paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean; through?: string; opacity?: number; under?: boolean }[]
+  paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean; through?: string; opacity?: number; under?: boolean; glow?: number }[]
   /** False when the type is only the photo's crop and has no colour of its own. */
   textShown: boolean
   /** Every layer's outlines together, for the outline and points views. */
@@ -134,10 +134,25 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
   // Overlay marks are sized in screen pixels, whatever the zoom.
   const px = 1 / zoom
 
-  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, behind: p.behind, through: p.through, opacity: p.opacity, under: p.under, d: pathData(p.loops, frame) })), [paints, frame])
+  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, behind: p.behind, through: p.through, opacity: p.opacity, under: p.under, rings: p.glow ? glowRings(p.glow * frame.scale, p.opacity) : null, d: pathData(p.loops, frame) })), [paints, frame])
   // What sits under a point: the shape (or the photo cropped to it), else the full-board photo, else the ground.
   const glowPaint = useMemo(() => (glow?.glow ? { d: pathData(glow.loops, frame), fill: glow.fill, rings: glowRings(glow.glow * frame.scale, glow.opacity) } : null), [glow, frame])
-  const text = (p: (typeof ds)[number]) => (
+  const text = (p: (typeof ds)[number]) =>
+    p.rings ? (
+      <g key={p.id}>
+        <defs>
+          <path id={`type-glow-${p.id}`} d={p.d} />
+          <clipPath id={`type-glow-${p.id}-in`}>
+            <use href={`#type-glow-${p.id}`} />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#type-glow-${p.id}-in)`} fill="none" stroke={p.fill} strokeLinejoin="round">
+          {p.rings.map((r, i) => (
+            <use key={i} href={`#type-glow-${p.id}`} strokeWidth={r.width} strokeOpacity={r.alpha} />
+          ))}
+        </g>
+      </g>
+    ) : (
     <g key={p.id}>
       <path clipPath={typeClip && p.behind ? 'url(#type-hide)' : undefined} d={p.d} fill={p.fill} fillOpacity={p.opacity} fillRule="nonzero" />
       {typeShow && p.behind && p.through && <path clipPath="url(#type-show)" d={p.d} fill={p.through} fillRule="nonzero" />}

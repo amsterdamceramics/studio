@@ -52,6 +52,8 @@ export interface TextPaint {
   opacity?: number
   /** Drawn before a glowing shape, so the glow lies over it. */
   under?: boolean
+  /** Edge glow, in engine units: the letters are drawn as rings fading inward from their outline instead of a flat fill. */
+  glow?: number
 }
 
 /** A shape filled with a flat colour, used in place of a photo. */
@@ -101,8 +103,17 @@ export function svgDocument(text: TextPaint[], frame: Frame, background: string 
   if (hidden) body += `\n  <clipPath id="hide"><path clip-rule="evenodd" d="${clipData(typeClip!, frame)}"/></clipPath>`
   const seen = hidden && text.some((t) => t.behind && t.through)
   if (seen) body += `\n  <clipPath id="show"><path clip-rule="evenodd" d="${clipData({ ...typeClip!, inverse: !typeClip!.inverse }, frame)}"/></clipPath>`
+  let glows = 0
   const paint = (t: TextPaint) => {
     const d = pathData(t.loops, frame)
+    if (t.glow) {
+      const id = `type-glow-${glows++}`
+      body += `\n  <defs><path id="${id}" d="${d}"/><clipPath id="${id}-in"><use href="#${id}"/></clipPath></defs>`
+      body += `\n  <g clip-path="url(#${id}-in)" fill="none" stroke="${t.fill}" stroke-linejoin="round">`
+      for (const r of glowRings(t.glow * frame.scale, t.opacity)) body += `\n    <use href="#${id}" stroke-width="${f(r.width)}" stroke-opacity="${r.alpha}"/>`
+      body += `\n  </g>`
+      return
+    }
     const alpha = (t.opacity ?? 1) < 1 ? ` fill-opacity="${t.opacity}"` : ''
     body += `\n  <path fill="${t.fill}"${alpha}${hidden && t.behind ? ' clip-path="url(#hide)"' : ''} d="${d}"/>`
     if (seen && t.behind && t.through) body += `\n  <path fill="${t.through}" clip-path="url(#show)" d="${d}"/>`

@@ -37,6 +37,7 @@ export function drawToCanvas(
   const hide = typeClip ? new Path2D(clipData(typeClip, frame)) : null
   const show = typeClip ? new Path2D(clipData({ ...typeClip, inverse: !typeClip.inverse }, frame)) : null
   const paint = (t: TextPaint) => {
+    if (t.glow) return drawGlow(ctx, { loops: t.loops, fill: t.fill, glow: t.glow, opacity: t.opacity }, frame)
     const d = new Path2D(pathData(t.loops, frame))
     ctx.save()
     if (hide && t.behind) ctx.clip(hide, 'evenodd')
@@ -144,7 +145,14 @@ export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, imag
   const clipOf = (inverse: boolean) => (typeClip ? `${inverse ? `0 0 ${n(w)} ${n(h)} re\n` : ''}${path(typeClip.loops)}W* n\n` : '')
   const hide = clipOf(!!typeClip?.inverse)
   const show = clipOf(!typeClip?.inverse)
+  const rings = (loops: BezierLoop[], fill: string, glow: number, opacity?: number) => {
+    const edge = path(loops)
+    c += `q\n${edge}W n\n${rgb(fill)} RG\n1 j\n`
+    for (const r of glowRings(glow * frame.scale, opacity)) c += `${gs(r.alpha)}${n(r.width)} w\n${edge}S\n`
+    c += 'Q\n'
+  }
   const paint = (t: TextPaint) => {
+    if (t.glow) return rings(t.loops, t.fill, t.glow, t.opacity)
     const fill = `${rgb(t.fill)} rg\n${path(t.loops)}f\n`
     const a = gs(t.opacity)
     c += hide && t.behind ? `q\n${hide}${a}${fill}Q\n` : a ? `q\n${a}${fill}Q\n` : fill
@@ -152,10 +160,7 @@ export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, imag
   }
   if (glowing) {
     text.filter((t) => t.under).forEach(paint)
-    const edge = path(flat!.loops)
-    c += `q\n${edge}W n\n${rgb(flat!.fill)} RG\n1 j\n`
-    for (const r of glowRings(flat!.glow! * frame.scale, flat!.opacity)) c += `${gs(r.alpha)}${n(r.width)} w\n${edge}S\n`
-    c += 'Q\n'
+    rings(flat!.loops, flat!.fill, flat!.glow!, flat!.opacity)
     text.filter((t) => !t.under).forEach(paint)
   } else text.forEach(paint)
 
