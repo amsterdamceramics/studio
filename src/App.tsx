@@ -1858,7 +1858,7 @@ export default function App() {
                     />
                     <div className="field">
                       <span className="field-label">Variation {windowShape.seed}</span>
-                      <button type="button" className="btn" onClick={() => setWindowShape({ ...windowShape, seed: windowShape.seed + 1 })}>New shape</button>
+                      <button type="button" className="btn" title="Gives this shape a different outline; nothing is added" onClick={() => setWindowShape({ ...windowShape, seed: windowShape.seed + 1 })}>Reshape</button>
                     </div>
                   </>
                 )}
@@ -1869,7 +1869,7 @@ export default function App() {
                     <Slider label="Top to bottom" value={blob.y ?? 0} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setBlob({ ...blob, y: v || undefined })} />
                     <div className="field">
                       <span className="field-label">Variation {blob.seed}</span>
-                      <button type="button" className="btn" onClick={() => setBlob({ ...blob, seed: blob.seed + 1 })}>New shape</button>
+                      <button type="button" className="btn" title="Gives this shape a different outline; nothing is added" onClick={() => setBlob({ ...blob, seed: blob.seed + 1 })}>Reshape</button>
                     </div>
                     <div className="field-label">Shape motion</div>
                     <div className="chips">
@@ -1956,7 +1956,7 @@ export default function App() {
                       <div className="field">
                         <span className="field-label">Variation {e.blob ? e.blob.seed : e.form.seed}</span>
                         <button type="button" className="btn" onClick={() => (e.blob ? set({ blob: { ...e.blob, seed: e.blob.seed + 1 } }) : form({ seed: e.form.seed + 1 }))}>
-                          New shape
+                          Reshape
                         </button>
                       </div>
                     </div>
