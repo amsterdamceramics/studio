@@ -106,7 +106,10 @@ interface TextLayer {
 /** A flat-colour shape layered under the main shape and the type. */
 interface ExtraShape {
   id: number
+  /** The drifting pattern, as the moving window draws it. Ignored when `blob` is set. */
   form: WindowShape
+  /** Set for a clay shape, as the clay frame draws it, instead of a drifting pattern. */
+  blob?: BlobShape
   fill: string
   /** 0..1, unset is solid; mixed with the ground as one flat colour. */
   opacity?: number
@@ -727,9 +730,9 @@ export default function App() {
     if (k === '\\' && mod) return setPanels((p) => (p.left || p.right ? { left: false, right: false } : { left: true, right: true })), true
     return false
   }
-  const keys = useRef({ undo, redo, nudge, clear, shortcut })
+  const keys = useRef({ undo, redo, nudge, clear, shortcut, step: (_: number) => false })
   useEffect(() => {
-    keys.current = { undo, redo, nudge, clear, shortcut }
+    keys.current = { undo, redo, nudge, clear, shortcut, step: stepSketch }
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -743,7 +746,9 @@ export default function App() {
         return
       }
       if (e.key.startsWith('Arrow') && !typing) {
-        keys.current.nudge(e.key, e.shiftKey ? 10 : 1) && e.preventDefault()
+        // With no text picked, ← and → step through the sketches.
+        if (keys.current.nudge(e.key, e.shiftKey ? 10 : 1)) e.preventDefault()
+        else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && keys.current.step(e.key === 'ArrowRight' ? 1 : -1)) e.preventDefault()
         return
       }
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
@@ -841,7 +846,7 @@ export default function App() {
       if (!m) extraCache.current.set(o, (m = new Map()))
       return extras.map((e) => {
         let loops = m!.get(e)
-        if (!loops) m!.set(e, (loops = clayWindow(o.frame, e.form, (o.phase * shapeCycles) % 1)))
+        if (!loops) m!.set(e, (loops = e.blob ? clayFrame(o.frame, o.pad, e.blob) : clayWindow(o.frame, e.form, (o.phase * shapeCycles) % 1)))
         return { loops, fill: (e.opacity ?? 1) < 1 ? mix(e.fill, background, e.opacity!) : e.fill }
       })
     },
@@ -984,6 +989,15 @@ export default function App() {
     setOpenSketch(x.id)
     setCompare(false)
     if (!x.thumb) setNeedsThumb(x.id)
+  }
+  /** Opens the next or previous sketch, round the end of the list. */
+  const stepSketch = (by: number) => {
+    if (!sketches.length) return false
+    const at = sketches.findIndex((x) => x.id === openSketch)
+    const next = sketches[at < 0 ? (by > 0 ? 0 : sketches.length - 1) : (at + by + sketches.length) % sketches.length]
+    void showSketch(next)
+    document.querySelector(`[data-sketch="${next.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    return true
   }
   // A moving board redraws every frame, so the picture is taken from whatever is showing once it has settled.
   // It is only taken if the board still shows that sketch, so a quick click elsewhere cannot give it the wrong picture.
@@ -1634,7 +1648,7 @@ export default function App() {
                       ))}
                     </select>
                     <p className="motion-hint">{WINDOW_STYLES.find((w) => w.id === windowShape.style)?.hint}</p>
-                    <Slider label={windowShape.style === 'clouds' ? 'Puff size' : 'Roundness'} hint={windowShape.style === 'clouds' ? 'Many small scallops or a few big puffs' : 'From lively tips and droplets to a few smooth pebbles'} value={windowShape.round} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, round: v })} />
+                    <Slider label="Roundness" hint="From lively tips and droplets to a few smooth pebbles" value={windowShape.round} reset={0.5} onChange={(v) => setWindowShape({ ...windowShape, round: v })} />
                     {windowShape.style === 'islands' && (
                       <Slider label="Spread" hint="1 scatters the islands over the board; lower gathers them into one group that drifts around together" value={windowShape.spread ?? 1} reset={1} onChange={(v) => setWindowShape({ ...windowShape, spread: v })} />
                     )}
@@ -1727,20 +1741,36 @@ export default function App() {
                           Remove
                         </button>
                       </span>
-                      <select className="select" aria-label={`Shape ${n + 2} form`} value={e.form.style} onChange={(ev) => form({ style: ev.target.value as WindowStyle })}>
+                      <select
+                        className="select"
+                        aria-label={`Shape ${n + 2} form`}
+                        value={e.blob ? 'blob' : e.form.style}
+                        onChange={(ev) => (ev.target.value === 'blob' ? set({ blob: e.blob ?? { seed: e.id + 3, size: 0.9 } }) : set({ blob: undefined, form: { ...e.form, style: ev.target.value as WindowStyle } }))}
+                      >
+                        <option value="blob">Clay shape</option>
                         {WINDOW_STYLES.filter((w) => w.id !== 'cover').map((w) => (
                           <option key={w.id} value={w.id}>
-                            {w.id === 'roam' ? 'Roaming shape' : w.id === 'open' ? 'Opening and closing' : w.label}
+                            {w.id === 'roam' ? 'Roaming shape' : w.label}
                           </option>
                         ))}
                       </select>
                       <Swatches value={e.fill} onChange={(v) => set({ fill: v })} label={`Shape ${n + 2} colour`} />
-                      <Slider label="Amount" value={e.form.size} reset={0.5} onChange={(v) => form({ size: v })} />
-                      <Slider label={e.form.style === 'clouds' ? 'Puff size' : 'Roundness'} value={e.form.round} reset={0.5} onChange={(v) => form({ round: v })} />
+                      {e.blob ? (
+                        <>
+                          <Slider label="Size" value={e.blob.size} min={0.3} max={2.5} step={0.01} reset={0.9} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => set({ blob: { ...e.blob!, size: v } })} />
+                          <Slider label="Left to right" value={e.blob.x ?? 0} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => set({ blob: { ...e.blob!, x: v || undefined } })} />
+                          <Slider label="Top to bottom" value={e.blob.y ?? 0} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => set({ blob: { ...e.blob!, y: v || undefined } })} />
+                        </>
+                      ) : (
+                        <>
+                          <Slider label="Amount" value={e.form.size} reset={0.5} onChange={(v) => form({ size: v })} />
+                          <Slider label="Roundness" value={e.form.round} reset={0.5} onChange={(v) => form({ round: v })} />
+                        </>
+                      )}
                       <Slider label="Opacity" value={e.opacity ?? 1} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => set({ opacity: solid(v) })} />
                       <div className="field">
-                        <span className="field-label">Form {e.form.seed}</span>
-                        <button type="button" className="btn" onClick={() => form({ seed: e.form.seed + 1 })}>
+                        <span className="field-label">Form {e.blob ? e.blob.seed : e.form.seed}</span>
+                        <button type="button" className="btn" onClick={() => (e.blob ? set({ blob: { ...e.blob, seed: e.blob.seed + 1 } }) : form({ seed: e.form.seed + 1 }))}>
                           New form
                         </button>
                       </div>
@@ -1754,7 +1784,7 @@ export default function App() {
                   onClick={() => {
                     const id = Math.max(0, ...extras.map((x) => x.id)) + 1
                     const fill = COLORS.map((c) => c.hex).find((h) => h !== background && h !== shapeFill && h !== '#000000' && h !== '#FFFFFF') ?? shapeFill
-                    setExtras([...extras, { id, fill, form: { style: 'clouds', size: 0.45, seed: id + 6, round: 0.4 } }])
+                    setExtras([...extras, { id, fill, form: { style: 'islands', size: 0.4, seed: id + 6, round: 0.5 } }])
                   }}
                 >
                   Add shape
@@ -2010,7 +2040,7 @@ export default function App() {
         ) : compare && sketches.length ? (
           <div className="compare" aria-label="All sketches">
             {sketches.map((x) => (
-              <button key={x.id} type="button" className={`compare-item ${x.id === openSketch ? 'on' : ''}`} onClick={() => showSketch(x)} title={`Open ${x.name}`}>
+              <button key={x.id} type="button" className={`compare-item ${x.id === openSketch ? 'on' : ''}`} onClick={() => showSketch(x)} title={`Open ${x.name} (← →)`}>
                 {x.thumb ? <img src={x.thumb} alt="" /> : <span className="sketch-blank" style={{ background: x.design.background, aspectRatio: boardRatio(x.design.type?.board) }} />}
                 <span className="compare-name">{x.name}</span>
               </button>
@@ -2084,7 +2114,7 @@ export default function App() {
             <div className="sketch-strip">
               {sketches.map((x) => (
                 <span key={x.id} className={`sketch ${x.id === openSketch ? 'on' : ''}`}>
-                  <button type="button" className="sketch-open" onClick={() => showSketch(x)} title={`Open ${x.name}`}>
+                  <button type="button" className="sketch-open" data-sketch={x.id} onClick={() => showSketch(x)} title={`Open ${x.name} (← →)`}>
                     {x.thumb ? <img src={x.thumb} alt="" /> : <span className="sketch-blank" style={{ background: x.design.background, aspectRatio: boardRatio(x.design.type?.board) }} />}
                     <span className="sketch-name">{x.name.replace(/^Sketch /, '')}</span>
                   </button>

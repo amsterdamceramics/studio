@@ -3,8 +3,8 @@
  "version": 1,
  "sketches": [
   {
-   "id": "clouds-1",
-   "name": "K · Clouds",
+   "id": "layers-1",
+   "name": "K · Layers",
    "design": {
     "type": {
      "board": "iso",
@@ -51,21 +51,21 @@
      "x": 0,
      "y": 0
     },
-    "crop": "window",
+    "crop": "blob",
     "blob": {
      "seed": 3,
-     "size": 1.3,
+     "size": 1.2,
      "x": 0.45,
      "y": -0.35
     },
     "windowShape": {
-     "style": "clouds",
-     "size": 0.35,
-     "seed": 3,
-     "round": 0.4
+     "style": "roam",
+     "size": 0.5,
+     "seed": 1,
+     "round": 0.5
     },
     "hideType": false,
-    "shapeFill": "#968FC1",
+    "shapeFill": "#C7FF00",
     "shapeMotion": "off",
     "shapeSpeed": 1,
     "effect": "off",
@@ -132,11 +132,11 @@
     "extras": [
      {
       "id": 1,
-      "fill": "#C7FF00",
+      "fill": "#968FC1",
       "form": {
-       "style": "clouds",
+       "style": "islands",
        "size": 0.4,
-       "seed": 12,
+       "seed": 8,
        "round": 0.5
       }
      }
@@ -144,8 +144,8 @@
    }
   },
   {
-   "id": "clouds-2",
-   "name": "L · Clouds, acid",
+   "id": "layers-2",
+   "name": "L · Layers, acid",
    "design": {
     "type": {
      "board": "iso",
@@ -200,10 +200,10 @@
      "y": 0.3
     },
     "windowShape": {
-     "style": "clouds",
-     "size": 0.3,
-     "seed": 5,
-     "round": 0.55
+     "style": "roam",
+     "size": 0.5,
+     "seed": 4,
+     "round": 0.5
     },
     "hideType": false,
     "shapeFill": "#B4A48A",
@@ -275,9 +275,176 @@
       "id": 1,
       "fill": "#968FC1",
       "form": {
-       "style": "clouds",
-       "size": 0.38,
-       "seed": 21,
+       "style": "roam",
+       "size": 0.5,
+       "seed": 1,
+       "round": 0.5
+      },
+      "blob": {
+       "seed": 5,
+       "size": 1.3,
+       "x": -0.5,
+       "y": 0.45
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "layers-3",
+   "name": "M · Layers, violet",
+   "design": {
+    "type": {
+     "board": "iso",
+     "padding": 0.35
+    },
+    "grid": {
+     "columns": 5,
+     "side": 80,
+     "rows": 10,
+     "top": 124,
+     "gutter": 20
+    },
+    "params": {
+     "softness": 0.5,
+     "blob": 0.25,
+     "mergeDistance": 0,
+     "mergeStrength": 0,
+     "noise": 0,
+     "counterProtection": 0,
+     "edgeSmoothness": 0.3,
+     "seed": 1
+    },
+    "background": "#968FC1",
+    "transparent": false,
+    "motion": "off",
+    "typeSpeed": 1,
+    "restBy": {},
+    "gmap": {
+     "enabled": true,
+     "shadow": "#968FC1",
+     "highlight": "#FBFAFC",
+     "contrast": 0,
+     "brightness": 0
+    },
+    "look": "map",
+    "cut": {
+     "softness": 0.5,
+     "level": 0.5,
+     "detail": 0,
+     "light": false
+    },
+    "place": {
+     "zoom": 1,
+     "x": 0,
+     "y": 0
+    },
+    "crop": "window",
+    "blob": {
+     "seed": 5,
+     "size": 0.9
+    },
+    "windowShape": {
+     "style": "islands",
+     "size": 0.42,
+     "seed": 2,
+     "round": 0.6
+    },
+    "hideType": false,
+    "shapeFill": "#C7FF00",
+    "shapeMotion": "off",
+    "shapeSpeed": 1,
+    "effect": "off",
+    "fxTune": {},
+    "fxSeed": 1,
+    "swapTo": "clay",
+    "layers": [
+     {
+      "text": "Exhibition",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 80,
+      "y": 64,
+      "id": 1
+     },
+     {
+      "text": "for contemporary",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 430,
+      "y": 64,
+      "id": 2
+     },
+     {
+      "text": "ceramics",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 860,
+      "y": 64,
+      "id": 3
+     },
+     {
+      "text": "Amsterdam\nCeramics\n29–31\nJanuary\n2027\n12–17h",
+      "style": "plain",
+      "fontSize": 168,
+      "align": "center",
+      "lineHeight": 0.9,
+      "fill": "#000000",
+      "x": 74,
+      "y": 240,
+      "id": 4
+     },
+     {
+      "text": "LOODS 6",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 80,
+      "y": 1420,
+      "id": 5
+     },
+     {
+      "text": "KNSM-Laan 143",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 430,
+      "y": 1420,
+      "id": 6
+     },
+     {
+      "text": "Free entry",
+      "style": "plain",
+      "fontSize": 32,
+      "align": "left",
+      "lineHeight": 1.15,
+      "fill": "#000000",
+      "x": 840,
+      "y": 1420,
+      "id": 7
+     }
+    ],
+    "extras": [
+     {
+      "id": 1,
+      "fill": "#B4A48A",
+      "form": {
+       "style": "islands",
+       "size": 0.45,
+       "seed": 9,
        "round": 0.35
       }
      }

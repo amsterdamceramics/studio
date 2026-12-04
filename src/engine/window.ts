@@ -13,14 +13,13 @@ import type { BezierLoop } from './types'
  * moving shape hides the type as it passes and every export keeps it as clean vectors.
  */
 
-export type WindowStyle = 'roam' | 'open' | 'cover' | 'islands' | 'clouds'
+export type WindowStyle = 'roam' | 'open' | 'cover' | 'islands'
 
 export const WINDOW_STYLES: { id: WindowStyle; label: string; hint: string }[] = [
   { id: 'roam', label: 'Roaming window', hint: 'The photo shows through one opening that wanders over the board, changing shape as it goes' },
   { id: 'open', label: 'Opening and closing', hint: 'An opening grows from the middle to show the photo, breaks up at its edge, and closes again' },
   { id: 'cover', label: 'Drifting cover', hint: 'The photo fills the board and flat patches of the ground colour drift across it' },
   { id: 'islands', label: 'Islands', hint: 'Several small openings, each showing a different part of the photo' },
-  { id: 'clouds', label: 'Clouds', hint: 'Scalloped clouds of overlapping circles that swell and drift' },
 ]
 
 export interface WindowShape {
@@ -55,7 +54,6 @@ function makeNoise(seed: number) {
 
 /** The region of the board where the photo shows, at a loop phase, as outlines in the frame's engine space. */
 export function clayWindow(frame: Frame, shape: WindowShape, phase: number): BezierLoop[] {
-  if (shape.style === 'clouds') return clouds(frame, shape, phase)
   // The field is smooth, so a coarse grid is enough: the outline is found between samples.
   const cell = frame.w / 96
   const round = Math.min(1, Math.max(0, shape.round))
@@ -150,64 +148,6 @@ export function clayWindow(frame: Frame, shape: WindowShape, phase: number): Bez
   for (const poly of contour(field, level)) {
     if (poly.length < 8) continue
     loops.push(fitClosed(taubin(resample(poly, step), 3), frame.w * 0.0012))
-  }
-  return loops
-}
-
-/**
- * Clouds: circles on a loose grid, each sized by a slow noise field, merged into one outline. Where the
- * field is high they reach full size and overlap into scalloped clouds; where it is low they shrink away.
- * The noise drifts round a closed path, so clouds swell and part and the loop still closes.
- */
-function clouds(frame: Frame, shape: WindowShape, phase: number): BezierLoop[] {
-  const H = frame.h / frame.w
-  const noise = makeNoise(shape.seed)
-  const a = phase * TAU
-  // Roundness sets the circle size: low gives many small scallops, high a few big puffs.
-  const round = Math.min(1, Math.max(0, shape.round))
-  const s = 0.07 + 0.1 * round
-  const R = s * 0.68
-  const bias = (shape.size - 0.5) * 0.6
-  const ca = 0.45 * Math.cos(a)
-  const sa = 0.45 * Math.sin(a)
-  const region = (u: number, v: number) => noise(u * 2.4 + ca, v * 2.4 + sa) - 0.5 + bias
-  const circles: { x: number; y: number; r: number }[] = []
-  for (let j = -1; j * s < H + s; j++) {
-    for (let i = -1; i * s < 1 + s; i++) {
-      // Every other row shifted half a step, and a little jitter, so the scallops do not line up.
-      const jx = (noise(i * 7.13 + 1.7, j * 3.31) - 0.5) * 0.5 * s
-      const jy = (noise(i * 2.71, j * 5.17 + 9.1) - 0.5) * 0.5 * s
-      const x = (i + (j & 1) * 0.5) * s + jx
-      const y = j * s * 0.87 + jy
-      const t = Math.min(1, Math.max(0, region(x, y) / 0.05 + 0.5))
-      const r = R * t * t * (3 - 2 * t)
-      if (r > R * 0.35) circles.push({ x, y, r })
-    }
-  }
-  const cell = frame.w / 220
-  const pad = 2
-  const gw = Math.ceil(frame.w / cell) + 1 + pad * 2
-  const gh = Math.ceil(frame.h / cell) + 1 + pad * 2
-  const data = new Float32Array(gw * gh).fill(-R)
-  // Each circle raises the field around it; the outline is where the highest circle meets zero.
-  for (const c of circles) {
-    const cx = (c.x * frame.w) / cell + pad
-    const cy = (c.y * frame.w) / cell + pad
-    const rc = (c.r * frame.w) / cell + 2
-    for (let gy = Math.max(1, Math.floor(cy - rc)); gy <= Math.min(gh - 2, Math.ceil(cy + rc)); gy++) {
-      for (let gx = Math.max(1, Math.floor(cx - rc)); gx <= Math.min(gw - 2, Math.ceil(cx + rc)); gx++) {
-        const k = gy * gw + gx
-        const f = c.r - (Math.hypot(gx - cx, gy - cy) * cell) / frame.w
-        if (f > data[k]) data[k] = f
-      }
-    }
-  }
-  const field: Field = { data, w: gw, h: gh, x0: frame.x - pad * cell, y0: frame.y - pad * cell, cell }
-  const step = frame.w / 300
-  const loops: BezierLoop[] = []
-  for (const poly of contour(field, 0)) {
-    if (poly.length < 6) continue
-    loops.push(fitClosed(resample(poly, step), frame.w * 0.0008))
   }
   return loops
 }
