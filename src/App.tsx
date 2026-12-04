@@ -49,11 +49,23 @@ import { IconButton, Panel, Reset, Section, Segmented, Slider, Toggle } from './
 import { AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
 import { Stage, type View } from './ui/Stage'
 
+/**
+ * Boards by shape. The short side is 1080 px, so the grid's margins mean the same on every board; a print
+ * export is vector and scales to the paper size in InDesign or Illustrator.
+ */
 const BOARDS = [
-  { id: 'fit', label: 'Fit', title: 'Hug the type', w: 0, h: 0 },
-  { id: 'story', label: '9:16', title: 'Story, 1080 × 1920', w: 1080, h: 1920 },
-  { id: 'portrait', label: '4:5', title: 'Portrait post, 1080 × 1350', w: 1080, h: 1350 },
-  { id: 'square', label: '1:1', title: 'Square post, 1080 × 1080', w: 1080, h: 1080 },
+  { id: 'iso', group: 'Poster', label: 'A0–A5', title: 'ISO A paper, 1 : √2. Scales to any A size without cropping. 1080 × 1527', w: 1080, h: 1527 },
+  { id: 'b50x70', group: 'Poster', label: '50×70', title: '50 × 70 cm poster, 5 : 7. 1080 × 1512', w: 1080, h: 1512 },
+  { id: 'r2x3', group: 'Poster', label: '2:3', title: '2 : 3. 1080 × 1620', w: 1080, h: 1620 },
+  { id: 'r3x4', group: 'Poster', label: '3:4', title: '3 : 4. 1080 × 1440', w: 1080, h: 1440 },
+  { id: 'portrait', group: 'Social', label: '4:5', title: 'Portrait post, 1080 × 1350', w: 1080, h: 1350 },
+  { id: 'story', group: 'Social', label: '9:16', title: 'Story and reel, 1080 × 1920', w: 1080, h: 1920 },
+  { id: 'square', group: 'Social', label: '1:1', title: 'Square post, 1080 × 1080', w: 1080, h: 1080 },
+  { id: 'fit', group: 'Social', label: 'Fit', title: 'Hug the type', w: 0, h: 0 },
+  { id: 'r4x3', group: 'Wide', label: '4:3', title: '4 : 3. 1440 × 1080', w: 1440, h: 1080 },
+  { id: 'r3x2', group: 'Wide', label: '3:2', title: '3 : 2. 1620 × 1080', w: 1620, h: 1080 },
+  { id: 'r16x9', group: 'Wide', label: '16:9', title: '16 : 9, screens and web headers. 1920 × 1080', w: 1920, h: 1080 },
+  { id: 'r235', group: 'Wide', label: '2.35:1', title: '2.35 : 1, cinema and banners. 2538 × 1080', w: 2538, h: 1080 },
 ] as const
 type BoardId = (typeof BOARDS)[number]['id']
 
@@ -608,6 +620,7 @@ export default function App() {
     if ((k === 'backspace' || k === 'delete') && !mod && fixed.w && !none && chosen.length < layers.length) return deleteLayer(), true
     if (k === 't' && !mod && !e.shiftKey && fixed.w) return addLayer(), true
     if (k === ' ' && moving) return setPlaying((p) => !p), true
+    if (k === 's' && mod && !e.shiftKey) return saveSketch(), true
     if (k === '\\' && mod) return setPanels((p) => (p.left || p.right ? { left: false, right: false } : { left: true, right: true })), true
     return false
   }
@@ -739,6 +752,76 @@ export default function App() {
   // Inside the letters, the photo is the fill, so the type has no colour of its own.
   const lettersOnly = !!photo && crop === 'letters'
   const textOf = (o: Output) => (lettersOnly ? [] : o.paints)
+
+  // Sketches: layouts saved while exploring, kept side by side so a direction can be picked later.
+  // Like templates they carry the design but not the photo; each keeps a small picture of how it looked.
+  const [sketches, setSketches] = useState<Sketch<Design>[]>(() => loadList<Sketch<Design>>(SKETCH_KEY))
+  useEffect(() => storeList(SKETCH_KEY, sketches), [sketches])
+  const [openSketch, setOpenSketch] = useState<string | null>(null)
+  const [compare, setCompare] = useState(false)
+  // A sketch opened without a picture (one added from a file) gets one once its board has drawn.
+  const [needsThumb, setNeedsThumb] = useState<string | null>(null)
+  const thumbOf = (o: Output) => {
+    const w = Math.round(o.frame.w * o.frame.scale)
+    const h = Math.round(o.frame.h * o.frame.scale)
+    const full = document.createElement('canvas')
+    full.width = w
+    full.height = h
+    drawToCanvas(full.getContext('2d')!, textOf(o), o.frame, background, backdrop, typeClipFor(o))
+    const k = 480 / Math.max(w, h)
+    const small = document.createElement('canvas')
+    small.width = Math.round(w * k)
+    small.height = Math.round(h * k)
+    const ctx = small.getContext('2d')!
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(full, 0, 0, small.width, small.height)
+    return small.toDataURL('image/jpeg', 0.85)
+  }
+  const saveSketch = () => {
+    if (!out) return
+    const n = sketches.reduce((m, x) => Math.max(m, Number(x.name.replace(/\D/g, '')) || 0), 0) + 1
+    const sketch = { id: `${Date.now()}`, name: `Sketch ${n}`, design: designOf(), thumb: thumbOf(out) }
+    setSketches([...sketches, sketch])
+    setOpenSketch(sketch.id)
+    flash(`Saved ${sketch.name}`)
+  }
+  const showSketch = (x: Sketch<Design>) => {
+    apply({ ...snap, ...x.design, photo, trim })
+    setSelection([])
+    setGuides((g) => ({ ...g, safe: g.safe && x.design.type?.board === 'story' }))
+    setOpenSketch(x.id)
+    setCompare(false)
+    if (!x.thumb) setNeedsThumb(x.id)
+  }
+  // A moving board redraws every frame, so the picture is taken from whatever is showing once it has settled.
+  const snapThumb = useRef<() => string | null>(() => null)
+  snapThumb.current = () => (out ? thumbOf(out) : null)
+  useEffect(() => {
+    if (!needsThumb) return
+    const timer = setTimeout(() => {
+      const thumb = snapThumb.current()
+      if (thumb) setSketches((all) => all.map((x) => (x.id === needsThumb ? { ...x, thumb } : x)))
+      setNeedsThumb(null)
+    }, 800)
+    return () => clearTimeout(timer)
+  }, [needsThumb])
+  const exportSketches = () => {
+    download('ac-studio-sketches.json', new Blob([JSON.stringify({ app: 'amsterdam-ceramics-studio', version: 1, sketches: sketches.map(({ thumb: _t, ...x }) => x) }, null, 2)], { type: 'application/json' }))
+  }
+  const importSketches = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const data = JSON.parse(await file.text())
+      const list: Sketch<Design>[] = Array.isArray(data?.sketches) ? data.sketches : []
+      const fresh = list.filter((x) => x && typeof x.name === 'string' && x.design && Array.isArray(x.design.layers))
+      if (!fresh.length) return flash('No sketches in that file')
+      setSketches([...sketches, ...fresh.map((x, i) => ({ ...x, id: `${Date.now()}-${i}` }))])
+      setCompare(true)
+      flash(`Added ${fresh.length} sketch${fresh.length === 1 ? '' : 'es'}`)
+    } catch {
+      flash('Could not read that file')
+    }
+  }
 
   const addPhoto = async (file: File | undefined) => {
     if (!file) return
@@ -1055,10 +1138,7 @@ export default function App() {
           title="Board"
           summary={fixed.w ? `${BOARDS.find((b) => b.id === type.board)?.label} · ${grid.columns} × ${grid.rows} grid` : 'Fit'}
         >
-          <div className="field">
-            <span className="field-label">Size</span>
-            <Segmented label="Board size" value={type.board} onChange={(v) => setT('board', v)} options={BOARDS.map((b) => ({ id: b.id, label: b.label, title: b.title }))} />
-          </div>
+          <BoardPicker value={type.board} onChange={(v) => setT('board', v)} />
           <div className="field">
             <span className="field-label">Ground</span>
             <Swatches value={background} onChange={setBackground} label="Background colour" />
@@ -1585,6 +1665,15 @@ export default function App() {
       <main className="center">
         {error ? (
           <div className="empty">Could not load the brand font. {error}</div>
+        ) : compare && sketches.length ? (
+          <div className="compare" aria-label="All sketches">
+            {sketches.map((x) => (
+              <button key={x.id} type="button" className={`compare-item ${x.id === openSketch ? 'on' : ''}`} onClick={() => showSketch(x)} title={`Open ${x.name}`}>
+                {x.thumb ? <img src={x.thumb} alt="" /> : <span className="sketch-blank" style={{ background: x.design.background, aspectRatio: boardRatio(x.design.type?.board) }} />}
+                <span className="compare-name">{x.name}</span>
+              </button>
+            ))}
+          </div>
         ) : out ? (
           <Stage
             paints={out.paints}
@@ -1609,6 +1698,48 @@ export default function App() {
         ) : (
           <div className="empty">Loading Instrument Sans</div>
         )}
+        <section className="sketches" aria-label="Sketches">
+          <div className="sketches-bar">
+            <h2>Sketches</h2>
+            <button type="button" className="btn" onClick={saveSketch} disabled={!out} title="Keep this layout to compare later (⌘S). The photo or video stays out">
+              Save sketch
+            </button>
+            {sketches.length > 1 && (
+              <Toggle on={compare} onChange={setCompare} title="See every sketch side by side">Compare</Toggle>
+            )}
+            <span className="sketches-files">
+              {sketches.length > 0 && (
+                <button type="button" className="link" onClick={exportSketches} title="Sketches live in this browser only. Export them as one file to keep or send">
+                  Export…
+                </button>
+              )}
+              <label className="link file-link" title="Add sketches from a file">
+                <input type="file" accept="application/json,.json" onChange={(e) => importSketches(e.target.files?.[0])} />
+                Import…
+              </label>
+            </span>
+          </div>
+          {sketches.length > 0 ? (
+            <div className="sketch-strip">
+              {sketches.map((x) => (
+                <span key={x.id} className={`sketch ${x.id === openSketch ? 'on' : ''}`}>
+                  <button type="button" className="sketch-open" onClick={() => showSketch(x)} title={`Open ${x.name}`}>
+                    {x.thumb ? <img src={x.thumb} alt="" /> : <span className="sketch-blank" style={{ background: x.design.background, aspectRatio: boardRatio(x.design.type?.board) }} />}
+                    <span className="sketch-name">{x.name.replace(/^Sketch /, '')}</span>
+                  </button>
+                  <button type="button" className="sketch-remove" aria-label={`Remove ${x.name}`} title="Remove" onClick={() => {
+                    setSketches(sketches.filter((y) => y.id !== x.id))
+                    if (openSketch === x.id) setOpenSketch(null)
+                  }}>
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="sketches-empty">Save layouts as you go (⌘S), compare them, and export the one you pick</p>
+          )}
+        </section>
         <footer className="status">
           <span>{size} px</span>
           {out?.overflow && <span className="warn">Some text runs past the board</span>}
@@ -1755,12 +1886,66 @@ function loadTemplates<D>(): SavedTemplate<D>[] {
     return []
   }
 }
+interface Sketch<D> {
+  id: string
+  name: string
+  design: D
+  /** A small JPEG of the board as it was saved. */
+  thumb?: string
+}
+const SKETCH_KEY = 'ac-studio-sketches'
+function loadList<T>(key: string): T[] {
+  try {
+    const raw = localStorage.getItem(key)
+    const list = raw ? JSON.parse(raw) : []
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+function storeList(key: string, list: unknown[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(list))
+  } catch {
+    // Full or refused storage: the list lasts until the page closes.
+  }
+}
+const boardRatio = (id: string | undefined) => {
+  const b = BOARDS.find((x) => x.id === id)
+  return b && b.w ? `${b.w} / ${b.h}` : '1 / 1'
+}
 function storeTemplates(list: SavedTemplate<unknown>[]) {
   try {
     localStorage.setItem(TEMPLATE_KEY, JSON.stringify(list))
   } catch {
     // Private windows can refuse storage; the templates then last until the page closes.
   }
+}
+
+/** Board shapes as small proportional tiles, grouped by use, as in KREA's aspect-ratio picker. */
+function BoardPicker({ value, onChange }: { value: BoardId; onChange: (v: BoardId) => void }) {
+  const groups = [...new Set(BOARDS.map((b) => b.group))]
+  return (
+    <div className="boards" role="radiogroup" aria-label="Board shape">
+      {groups.map((g) => (
+        <div key={g} className="board-group">
+          <span className="board-group-label">{g}</span>
+          <div className="board-row">
+            {BOARDS.filter((b) => b.group === g).map((b) => {
+              // The tile is drawn at the board's proportions inside a 40 px box; Fit is a dashed square.
+              const k = b.w ? 40 / Math.max(b.w, b.h) : 0
+              return (
+                <button key={b.id} type="button" role="radio" aria-checked={b.id === value} title={b.title} className={`board-tile ${b.id === value ? 'on' : ''}`} onClick={() => onChange(b.id)}>
+                  <span className={`board-shape ${b.w ? '' : 'fit'}`} style={b.w ? { width: Math.round(b.w * k), height: Math.round(b.h * k) } : undefined} />
+                  <span className="board-label">{b.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 /** Seconds for a label: whole when it is whole, one decimal otherwise. */
