@@ -1221,7 +1221,6 @@ export default function App() {
       {panels.left && (
       <aside className="panel left">
         <Panel open={leftOpen} setOpen={setLeftOpen}>
-        {layersCard}
         <Section title="Templates" summary={saved.length ? `${TEMPLATES.length + saved.length} templates` : TEMPLATES[0].label}>
           <div className="chips">
             {TEMPLATES.map((t) => (
@@ -1322,6 +1321,7 @@ export default function App() {
               <Swatches value={shapeFill} onChange={setShapeFill} label="Shape colour" />
             </div>
           )}
+          {shapeShown && <Slider label="Shape opacity" hint="Lets the ground and any text behind the shape show through" value={shapeOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setShapeOpacity} />}
           {!lettersOnly && (
             <div className="field">
               <span className="field-label" title="Sets every text. A single text's colour is in the Text card">All text</span>
@@ -1569,9 +1569,6 @@ export default function App() {
                     </p>
                   </>
                 )}
-                {!photo && hasShape && (
-                  <Slider label="Opacity" hint="Lets the ground and any text behind the shape show through" value={shapeOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setShapeOpacity} />
-                )}
                 {crop === 'letters' && <p className="motion-hint">The photo shows through the type. Use big, heavy type so it reads.</p>}
               </Section>
             )}
@@ -1816,6 +1813,7 @@ export default function App() {
               </Section>
             )}
 
+        {layersCard}
         </Panel>
       </aside>
       )}
