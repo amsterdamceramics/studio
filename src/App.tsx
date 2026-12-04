@@ -48,6 +48,7 @@ import { COLORS, PRESETS, RAMPS } from './presets'
 import { IconButton, Panel, Reset, Section, Segmented, Slider, Toggle } from './ui/controls'
 import { SwapIcon, AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
 import { outer, type TextBox } from './ui/box'
+import { dropMedia, getMedia, mediaKey, putMedia } from './ui/media'
 import { Stage, type Picked, type View } from './ui/Stage'
 
 /**
@@ -849,23 +850,46 @@ export default function App() {
   const saveSketch = () => {
     if (!out) return
     const n = sketches.reduce((m, x) => Math.max(m, Number(x.name.replace(/\D/g, '')) || 0), 0) + 1
-    const sketch = { id: `${Date.now()}`, name: `Sketch ${n}`, design: designOf(), thumb: thumbOf(out) }
+    const sketch = { id: `${Date.now()}`, name: `Sketch ${n}`, design: designOf(), thumb: thumbOf(out), media: mediaKey(photo?.file) }
+    keepMedia(sketch.id)
     setSketches([...sketches, sketch])
     setOpenSketch(sketch.id)
     flash(`Saved ${sketch.name}`)
   }
   // The open sketch has changes until they are written back to it.
   const current = sketches.find((x) => x.id === openSketch) ?? null
-  const changed = !!current && !same(designOf(), current.design)
+  const changed = !!current && (!same(designOf(), current.design) || (current.media !== undefined && current.media !== mediaKey(photo?.file)))
+  /** Stores the board's photo or video against a sketch, or clears it when the board has none. */
+  const keepMedia = (id: string) => {
+    const job = photo?.file ? putMedia(id, { file: photo.file, trim: photo.video ? trim : undefined }) : dropMedia(id)
+    job.catch(() => flash('This browser could not keep the photo with the sketch'))
+  }
   const updateSketch = () => {
     if (!out || !current) return
     const design = designOf()
     const thumb = thumbOf(out)
-    setSketches((all) => all.map((x) => (x.id === current.id ? { ...x, design, thumb } : x)))
+    keepMedia(current.id)
+    setSketches((all) => all.map((x) => (x.id === current.id ? { ...x, design, thumb, media: mediaKey(photo?.file) } : x)))
     flash(`Updated ${current.name}`)
   }
-  const showSketch = (x: Sketch<Design>) => {
-    apply({ ...snap, ...x.design, photo, trim })
+  const showSketch = async (x: Sketch<Design>) => {
+    // Each sketch brings back its own photo or video, or clears the board if it had none. Older sketches leave it alone.
+    let next = photo
+    let nextTrim = trim
+    if (x.media === null) next = null
+    else if (x.media && x.media !== mediaKey(photo?.file)) {
+      const kept = await getMedia(x.id).catch(() => null)
+      const read = kept ? await readMedia(kept.file).catch(() => null) : null
+      if (read) {
+        next = read
+        nextTrim = kept?.trim ?? (read.duration ? { start: 0, end: read.duration } : trim)
+      } else flash(`The photo for ${x.name} is no longer in this browser`)
+    }
+    if (next !== photo) {
+      photo?.video?.pause()
+      if (next?.video) setPlaying(true)
+    }
+    apply({ ...snap, ...x.design, photo: next, trim: nextTrim })
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && x.design.type?.board === 'story' }))
     setOpenSketch(x.id)
@@ -889,7 +913,7 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [needsThumb])
   const exportSketches = () => {
-    download('ac-studio-sketches.json', new Blob([JSON.stringify({ app: 'amsterdam-ceramics-studio', version: 1, sketches: sketches.map(({ thumb: _t, ...x }) => x) }, null, 2)], { type: 'application/json' }))
+    download('ac-studio-sketches.json', new Blob([JSON.stringify({ app: 'amsterdam-ceramics-studio', version: 1, sketches: sketches.map(({ thumb: _t, media: _m, ...x }) => x) }, null, 2)], { type: 'application/json' }))
   }
   const importSketches = async (file: File | undefined) => {
     if (!file) return
@@ -906,6 +930,15 @@ export default function App() {
     }
   }
 
+  /** Reads a photo or video file into what the board shows, without touching anything else. */
+  const readMedia = async (file: File) => {
+    if (file.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(file.name)) {
+      if (!fx) throw new Error('Video needs WebGL, which this browser does not have')
+      const { video, still, duration } = await loadVideo(file)
+      return { canvas: still, name: file.name, video, file, duration }
+    }
+    return { canvas: await loadPhoto(file), name: file.name, file }
+  }
   const addPhoto = async (file: File | undefined) => {
     if (!file) return
     if (file.type.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(file.name)) {
@@ -931,7 +964,7 @@ export default function App() {
       const canvas = await loadPhoto(file)
       // Hand the photo to the renderer before the first frame asks for it.
       fx?.setPhoto(canvas)
-      setPhoto({ canvas, name: file.name })
+      setPhoto({ canvas, name: file.name, file })
       setPlace({ zoom: 1, x: 0, y: 0 })
     } catch {
       flash('Could not read that image')
@@ -1871,7 +1904,7 @@ export default function App() {
                 </button>
               </>
             ) : (
-              <button type="button" className="btn" onClick={saveSketch} disabled={!out} title="Keep this layout to compare later (⇧⌘S). The photo or video stays out">
+              <button type="button" className="btn" onClick={saveSketch} disabled={!out} title="Keep this layout, with its photo or video, to compare later (⇧⌘S)">
                 Save sketch
               </button>
             )}
@@ -1900,6 +1933,7 @@ export default function App() {
                   </button>
                   <button type="button" className="sketch-remove" aria-label={`Remove ${x.name}`} title="Remove" onClick={() => {
                     setSketches(sketches.filter((y) => y.id !== x.id))
+                    dropMedia(x.id).catch(() => {})
                     if (openSketch === x.id) setOpenSketch(null)
                   }}>
                     ×
@@ -2063,6 +2097,8 @@ interface Sketch<D> {
   design: D
   /** A small JPEG of the board as it was saved. */
   thumb?: string
+  /** Which photo or video the sketch keeps (its file is in IndexedDB), or null for none. Unset on sketches from before. */
+  media?: string | null
 }
 const SKETCH_KEY = 'ac-studio-sketches'
 function loadList<T>(key: string): T[] {
