@@ -8,6 +8,9 @@ export interface BlobShape {
   seed: number
   /** 1 fills the room inside the margin; larger runs off the board. */
   size: number
+  /** Where its centre sits, -1..1 from the left or top edge to the right or bottom edge. Unset is the middle. */
+  x?: number
+  y?: number
 }
 
 /** The type's motion, handed to the frame so both move as one material. */
@@ -102,8 +105,8 @@ export function clayFrame(frame: Frame, margin: number, shape: BlobShape, move?:
   }
 
   const res = organic(pieces, [], fr.params, fr.mod(box))
-  const cx = frame.x + frame.w / 2
-  const cy = frame.y + frame.h / 2
+  const cx = frame.x + (frame.w / 2) * (1 + (shape.x ?? 0))
+  const cy = frame.y + (frame.h / 2) * (1 + (shape.y ?? 0))
   const map = (p: { x: number; y: number }) => ({ x: cx + p.x * k, y: cy + p.y * k })
   return res.loops.map((l) => ({ start: map(l.start), segs: l.segs.map((s) => ({ c1: map(s.c1), c2: map(s.c2), p: map(s.p) })) }))
 }

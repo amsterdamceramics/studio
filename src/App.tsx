@@ -97,6 +97,8 @@ interface TextLayer {
   behind?: boolean
   /** 0..1, unset is solid. */
   opacity?: number
+  /** The colour this text turns where the shape covers it, as if the shape cut through it. Unset keeps it one colour. */
+  inside?: string
 }
 
 /** A column and row grid like Figma's stretch layout grids, in board pixels. */
@@ -602,7 +604,7 @@ export default function App() {
   }
   const useSaved = (t: SavedTemplate<Design>) => {
     // Older files may miss settings added since; those keep what is on the board now.
-    apply({ ...snap, ...t.design, photo, trim })
+    apply({ ...snap, shapeOpacity: undefined, photoOpacity: undefined, ...t.design, photo, trim })
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && t.design.type?.board === 'story' }))
   }
@@ -800,9 +802,9 @@ export default function App() {
     return out && clip ? clipData(clip, out.frame) : null
   }, [out, typeClipFor])
   const typeShow = useMemo(() => {
-    const clip = out && !photo && shapeOpacity < 1 ? typeClipFor(out) : null
+    const clip = out && !photo && (shapeOpacity < 1 || layers.some((l) => l.inside)) ? typeClipFor(out) : null
     return out && clip ? clipData({ ...clip, inverse: !clip.inverse }, out.frame) : null
-  }, [out, typeClipFor, photo, shapeOpacity])
+  }, [out, typeClipFor, photo, shapeOpacity, layers])
   // Inside the letters, the photo is the fill, so the type has no colour of its own.
   const lettersOnly = !!photo && crop === 'letters'
   // Where there is a shape, each text sits in front of it or behind it. Older designs had one switch for the moving window.
@@ -819,6 +821,9 @@ export default function App() {
           const behind = isBehind(layers.find((l) => l.id === p.id) ?? layers[0])
           const opacity = layers.find((l) => l.id === p.id)?.opacity ?? 1
           // Seen through the shape, a faded text is first mixed with the ground, then the shape goes over it.
+          const inside = hasShape && !photo ? layers.find((l) => l.id === p.id)?.inside : undefined
+          // A colour inside the shape wins over arrange: outside the shape the text keeps its colour, inside it turns.
+          if (inside) return { ...p, behind: true, through: inside, opacity: opacity < 1 ? opacity : undefined }
           const through = behind && !photo && shapeOpacity < 1 ? mix(shapeFill, opacity < 1 ? mix(p.fill, background, opacity) : p.fill, shapeOpacity) : undefined
           return { ...p, behind, through, opacity: opacity < 1 ? opacity : undefined }
         })
@@ -891,7 +896,7 @@ export default function App() {
       photo?.video?.pause()
       if (next?.video) setPlaying(true)
     }
-    apply({ ...snap, ...x.design, photo: next, trim: nextTrim })
+    apply({ ...snap, shapeOpacity: undefined, photoOpacity: undefined, ...x.design, photo: next, trim: nextTrim })
     setOpenedWith(mediaKey(next?.file))
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && x.design.type?.board === 'story' }))
@@ -1480,6 +1485,19 @@ export default function App() {
             <span className="field-label">Colour</span>
             <Swatches value={layer.fill} onChange={(v) => setL('fill', v)} label="Type colour" />
           </div>
+          {hasShape && !photo && (
+            <div className="field">
+              <span className="field-label with-action" title="The colour the text turns where the shape covers it">
+                Inside shape
+                {layer.inside && (
+                  <button type="button" className="link" onClick={() => setL('inside', undefined)}>
+                    Off
+                  </button>
+                )}
+              </span>
+              <Swatches value={layer.inside ?? ''} onChange={(v) => setL('inside', v)} label="Text colour inside the shape" />
+            </div>
+          )}
           {!lettersOnly && (
             <Slider label="Opacity" value={layer.opacity ?? 1} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setL('opacity', solid(v))} />
           )}
@@ -1561,6 +1579,8 @@ export default function App() {
                 {crop === 'blob' && (
                   <>
                     <Slider label="Size" value={blob.size} min={0.3} max={2.5} step={0.01} reset={0.9} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setBlob({ ...blob, size: v })} />
+                    <Slider label="Left to right" value={blob.x ?? 0} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setBlob({ ...blob, x: v || undefined })} />
+                    <Slider label="Top to bottom" value={blob.y ?? 0} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setBlob({ ...blob, y: v || undefined })} />
                     <div className="field">
                       <span className="field-label">Form {blob.seed}</span>
                       <button type="button" className="btn" onClick={() => setBlob({ ...blob, seed: blob.seed + 1 })}>New form</button>
