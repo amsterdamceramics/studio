@@ -1584,7 +1584,12 @@ export default function App() {
                 </div>
               ) : null}
               {photo && (
-                <Slider label="Opacity" hint="Lets the ground show through the photo" value={photoOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setPhotoOpacity} />
+                <>
+                  <Slider label="Opacity" hint="Lets the ground show through the photo" value={photoOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setPhotoOpacity} />
+                  <Slider label="Zoom" value={place.zoom} min={1} max={3} step={0.01} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setPlace({ ...place, zoom: v })} />
+                  <Slider label="Left to right" value={place.x} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setPlace({ ...place, x: v })} />
+                  <Slider label="Top to bottom" value={place.y} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setPlace({ ...place, y: v })} />
+                </>
               )}
               <label
                 className={`drop ${dropping ? 'over' : ''}`}
@@ -1640,80 +1645,6 @@ export default function App() {
                 </>
               )}
             </Section>
-
-            {photo && (
-              <Section title="Crop" summary={`${Math.round(place.zoom * 100)}%`} action={<Reset onClick={() => setPlace({ zoom: 1, x: 0, y: 0 })} />}>
-                <Slider label="Zoom" value={place.zoom} min={1} max={3} step={0.01} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setPlace({ ...place, zoom: v })} />
-                <Slider label="Left to right" value={place.x} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setPlace({ ...place, x: v })} />
-                <Slider label="Top to bottom" value={place.y} min={-1} max={1} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}`} onChange={(v) => setPlace({ ...place, y: v })} />
-              </Section>
-            )}
-
-            {photo && fx && crop === 'full' && look === 'map' && (
-              <Section
-                title="Photo effect"
-                summary={PHOTO_EFFECTS.find((e) => e.id === effect)?.label}
-                action={
-                  <Reset
-                    onClick={() => {
-                      setEffect('off')
-                      setFxTune({})
-                      setFxSeed(1)
-                      setSwapTo(RAMPS[1].id)
-                    }}
-                  />
-                }
-              >
-                <select
-                  className="select"
-                  aria-label="Photo effect"
-                  value={effect}
-                  onChange={(e) => {
-                    setEffect(e.target.value as PhotoEffect)
-                    setPlaying(true)
-                  }}
-                >
-                  {PHOTO_EFFECTS.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="motion-hint">{PHOTO_EFFECTS.find((e) => e.id === effect)?.hint}</p>
-                {effect !== 'off' && (
-                  <>
-                    <Slider
-                      label="Speed"
-                      note={
-                        Math.abs(fxActual - tune.speed) > 0.02
-                          ? `Runs at ${fxActual.toFixed(2)}× so it closes the loop with the ${motion !== 'off' ? 'type' : 'shape'}`
-                          : `One pass takes ${(FX_SECONDS / fxActual).toFixed(1)} s`
-                      }
-                      value={tune.speed}
-                      min={0.25}
-                      max={3}
-                      step={0.05}
-                      reset={1}
-                      format={(v) => `${v.toFixed(2)}×`}
-                      onChange={(v) => setTune({ speed: v })}
-                    />
-                    <Slider label="Strength" hint="How far the effect goes at its peak" value={tune.strength} reset={1} onChange={(v) => setTune({ strength: v })} />
-                  </>
-                )}
-                {effect === 'rampSwap' && (
-                  <div className="field">
-                    <span className="field-label">Swap to</span>
-                    <Segmented label="Second ramp" value={swapTo} onChange={setSwapTo} options={RAMPS.map((r) => ({ id: r.id, label: r.label }))} />
-                  </div>
-                )}
-                {(effect === 'blurBleed' || effect === 'clayBleed') && (
-                  <div className="field">
-                    <span className="field-label">Spots {fxSeed}</span>
-                    <button type="button" className="btn" onClick={() => setFxSeed(fxSeed + 1)}>New spots</button>
-                  </div>
-                )}
-              </Section>
-            )}
 
             {photo && (
               <Section
@@ -1809,6 +1740,72 @@ export default function App() {
                       Auto
                     </button>
                   </>
+                )}
+              </Section>
+            )}
+
+            {photo && fx && crop === 'full' && look === 'map' && (
+              <Section
+                title="Photo effect"
+                summary={PHOTO_EFFECTS.find((e) => e.id === effect)?.label}
+                action={
+                  <Reset
+                    onClick={() => {
+                      setEffect('off')
+                      setFxTune({})
+                      setFxSeed(1)
+                      setSwapTo(RAMPS[1].id)
+                    }}
+                  />
+                }
+              >
+                <select
+                  className="select"
+                  aria-label="Photo effect"
+                  value={effect}
+                  onChange={(e) => {
+                    setEffect(e.target.value as PhotoEffect)
+                    setPlaying(true)
+                  }}
+                >
+                  {PHOTO_EFFECTS.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="motion-hint">{PHOTO_EFFECTS.find((e) => e.id === effect)?.hint}</p>
+                {effect !== 'off' && (
+                  <>
+                    <Slider
+                      label="Speed"
+                      note={
+                        Math.abs(fxActual - tune.speed) > 0.02
+                          ? `Runs at ${fxActual.toFixed(2)}× so it closes the loop with the ${motion !== 'off' ? 'type' : 'shape'}`
+                          : `One pass takes ${(FX_SECONDS / fxActual).toFixed(1)} s`
+                      }
+                      value={tune.speed}
+                      min={0.25}
+                      max={3}
+                      step={0.05}
+                      reset={1}
+                      format={(v) => `${v.toFixed(2)}×`}
+                      onChange={(v) => setTune({ speed: v })}
+                    />
+                    <Slider label="Strength" hint="How far the effect goes at its peak" value={tune.strength} reset={1} onChange={(v) => setTune({ strength: v })} />
+                  </>
+                )}
+                {effect === 'rampSwap' && (
+                  <div className="field">
+                    <span className="field-label">Swap to</span>
+                    <Segmented label="Second ramp" value={swapTo} onChange={setSwapTo} options={RAMPS.map((r) => ({ id: r.id, label: r.label }))} />
+                  </div>
+                )}
+                {(effect === 'blurBleed' || effect === 'clayBleed') && (
+                  <div className="field">
+                    <span className="field-label">Spots {fxSeed}</span>
+                    <button type="button" className="btn" onClick={() => setFxSeed(fxSeed + 1)}>New spots</button>
+                  </div>
                 )}
               </Section>
             )}
