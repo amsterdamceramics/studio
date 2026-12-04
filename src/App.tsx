@@ -344,6 +344,39 @@ export default function App() {
     setLayers([...layers, { ...FIRST_LAYER, id, text: 'New text', style: 'plain', fontSize: 48, fill: layer.fill, x: null, y: null }])
     setSelected(id)
   }
+  // Copy and paste, kept while the app is open, so a text or the shape can be carried from one sketch to another.
+  const copied = useRef<{ texts: TextLayer[] } | { shape: Pick<Snap, 'crop' | 'blob' | 'windowShape' | 'shapeFill' | 'shapeOpacity' | 'shapeGlow' | 'shapeMotion' | 'shapeSpeed'> } | null>(null)
+  const copy = () => {
+    if (picked === 'shape' && hasShape) {
+      copied.current = { shape: { crop, blob, windowShape, shapeFill, shapeOpacity, shapeGlow: shapeGlow || undefined, shapeMotion, shapeSpeed } }
+      return flash('Shape copied'), true
+    }
+    if (!chosen.length) return false
+    copied.current = { texts: chosen.map((l) => ({ ...l })) }
+    return flash(chosen.length > 1 ? `${chosen.length} texts copied` : 'Text copied'), true
+  }
+  const paste = () => {
+    const c = copied.current
+    if (!c) return false
+    if ('shape' in c) {
+      const v = c.shape
+      setCrop(v.crop)
+      setBlob(v.blob)
+      setWindowShape(v.windowShape)
+      setShapeFill(v.shapeFill)
+      setShapeOpacity(v.shapeOpacity ?? 1)
+      setShapeGlow(v.shapeGlow ?? 0)
+      setShapeMotion(v.shapeMotion)
+      setShapeSpeed(v.shapeSpeed)
+      setPicked('shape')
+      return flash('Shape pasted'), true
+    }
+    let id = Math.max(...layers.map((l) => l.id))
+    const added = c.texts.map((l) => ({ ...l, id: ++id }))
+    setLayers([...layers, ...added])
+    setSelection(added.map((l) => l.id))
+    return flash(added.length > 1 ? `${added.length} texts pasted` : 'Text pasted'), true
+  }
   const deleteLayer = () => {
     if (layers.length < 2) return
     // Deletes every selected text, but always leaves one.
@@ -669,6 +702,10 @@ export default function App() {
     if (mod && !e.shiftKey && k === 'a' && fixed.w) return setSelection(layers.map((l) => l.id)), true
     if ((k === 'backspace' || k === 'delete') && !mod && fixed.w && !none && chosen.length < layers.length) return deleteLayer(), true
     if (k === 't' && !mod && !e.shiftKey && fixed.w) return addLayer(), true
+    // ⌘C and ⌘V carry the selected texts, or the picked shape, into another sketch. ⌘D pastes a copy in place.
+    if (mod && !e.shiftKey && k === 'c' && fixed.w) return copy()
+    if (mod && !e.shiftKey && k === 'v' && fixed.w) return paste()
+    if (mod && !e.shiftKey && k === 'd' && fixed.w && chosen.length) return copy() && paste()
     // As in Figma: ⌘] brings the selected text in front of the shape, ⌘[ sends it behind.
     if (mod && (e.key === ']' || e.key === '[') && hasShape && !none) return setL('behind', e.key === '['), true
     if (k === ' ' && moving) return setPlaying((p) => !p), true
