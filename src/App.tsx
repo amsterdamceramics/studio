@@ -1384,7 +1384,6 @@ export default function App() {
               <Swatches value={shapeFill} onChange={setShapeFill} label="Shape colour" />
             </div>
           )}
-          {shapeShown && <Slider label="Edge glow" hint="The shape's colour fades from its outline to clear inside, over any text behind it" value={shapeGlow} min={0} max={1} step={0.05} reset={0} format={(v) => (v ? `${Math.round(v * 100)}%` : 'Off')} onChange={setShapeGlow} />}
           {shapeShown && <Slider label="Shape opacity" hint="Lets the ground and any text behind the shape show through" value={shapeOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setShapeOpacity} />}
           {!lettersOnly && (
             <div className="field">
@@ -1536,6 +1535,7 @@ export default function App() {
                       setHideType(true)
                       setShapeMotion('follow')
                       setShapeSpeed(1)
+                      setShapeGlow(0)
                     }}
                   />
                 }
@@ -1558,6 +1558,7 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+                {shapeShown && <Slider label="Edge glow" hint="The shape's colour fades from its outline to clear inside, over any text behind it" value={shapeGlow} min={0} max={1} step={0.05} reset={0} format={(v) => (v ? `${Math.round(v * 100)}%` : 'Off')} onChange={setShapeGlow} />}
                 {crop === 'window' && (
                   <>
                     <select className="select" aria-label="Window style" value={windowShape.style} onChange={(e) => setWindowShape({ ...windowShape, style: e.target.value as WindowStyle })}>
