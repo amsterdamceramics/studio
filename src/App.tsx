@@ -1585,7 +1585,7 @@ export default function App() {
               value={layer.clayLeading ?? BRAND_TYPE.lineHeight}
               min={0.6}
               max={1.3}
-              step={0.01}
+              step={0.05}
               reset={BRAND_TYPE.lineHeight}
               format={(v) => `${Math.round(v * 100)}%`}
               onChange={(v) => setL('clayLeading', Math.abs(v - BRAND_TYPE.lineHeight) < 0.001 ? undefined : v)}
