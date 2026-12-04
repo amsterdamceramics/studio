@@ -293,20 +293,25 @@ export default function App() {
   const [selection, setSelection] = useState<number[]>([])
   // Besides the texts, the board has three layers that can be picked: the shape, the photo and the ground.
   const [picked, setPicked] = useState<Picked>(null)
+  // The layers list opens while something is selected and folds away when nothing is.
+  const [layersOpen, setLayersOpen] = useState(false)
   const setSelected = (id: number) => {
     setSelection([id])
     setPicked(null)
+    setLayersOpen(true)
   }
   /** Shift or ⌘ adds a text to the selection or takes it out, as in Figma. Picking a text opens its card. */
   const pick = (id: number, add: boolean) => {
     setSelection((sel) => (!add ? [id] : sel.includes(id) ? (sel.length > 1 ? sel.filter((s) => s !== id) : sel) : [...sel, id]))
     setPicked(null)
     setLeftOpen('Text')
+    setLayersOpen(true)
   }
   /** Picking the shape, photo or ground lets go of the texts and opens that layer's card. */
   const pickLayer = (kind: Exclude<Picked, null>) => {
     setSelection([])
     setPicked(kind)
+    setLayersOpen(true)
     setLeftOpen(kind === 'shape' ? 'Shapes' : kind === 'image' ? 'Photo' : 'Colours')
   }
   const [grid, setGrid] = useState<Grid>(DEFAULT_GRID)
@@ -646,6 +651,7 @@ export default function App() {
   const clear = () => {
     setSelection([])
     setPicked(null)
+    setLayersOpen(false)
   }
   /**
    * Single-key shortcuts, as in Figma: ⇧G grid, ⇧S safe area, ⌘A select every text, ⌫ delete the
@@ -1132,7 +1138,7 @@ export default function App() {
   )
   const shown = fixed.w ? [...layers].reverse() : layers.slice(0, 1)
   const layersCard = (
-    <Section title="Layers" pinned>
+    <Section title="Layers" shown={layersOpen} onToggle={setLayersOpen} summary={`${fixed.w ? layers.length : 1} ${fixed.w && layers.length !== 1 ? 'texts' : 'text'}${photo ? ', photo' : hasShape ? ', shape' : ''}, ground`}>
       <div className="layers" role="listbox" aria-multiselectable="true" aria-label="Layers" title="Shift or ⌘ click to select more than one text">
         {shown.filter((l) => !isBehind(l)).map(textRow)}
         {photo ? layerRow('image', photo.video ? 'Video' : 'Photo', LAYOUTS.find((l) => l.id === crop)?.label ?? '') : hasShape && layerRow('shape', 'Shape', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}

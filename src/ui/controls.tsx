@@ -13,10 +13,11 @@ export function Panel({ open, setOpen, children }: { open: string | null; setOpe
  * cards (the playback controls) are always open. The chevron stays at the trailing edge, with any
  * actions just before it, so it never moves.
  */
-export function Section({ title, summary, action, pinned, children }: { title: string; summary?: ReactNode; action?: ReactNode; pinned?: boolean; children: ReactNode }) {
+export function Section({ title, summary, action, pinned, shown, onToggle, children }: { title: string; summary?: ReactNode; action?: ReactNode; pinned?: boolean; /** Opens on its own, apart from the panel's one-open-card rule. */ shown?: boolean; onToggle?: (open: boolean) => void; children: ReactNode }) {
   const panel = useContext(PanelOpen)
-  const open = pinned || !panel || panel.open === title
-  const toggle = pinned || !panel ? undefined : () => panel.setOpen(open ? null : title)
+  const own = shown !== undefined && !!onToggle
+  const open = own ? shown : pinned || !panel || panel.open === title
+  const toggle = own ? () => onToggle(!open) : pinned || !panel ? undefined : () => panel.setOpen(open ? null : title)
   return (
     <section className={`section ${open ? 'open' : ''}`}>
       <header className={`section-head ${toggle ? 'can-toggle' : ''}`} onClick={toggle}>
