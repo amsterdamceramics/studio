@@ -46,6 +46,8 @@ export interface TextPaint {
   fill: string
   /** Behind the shape: only shows where the type clip lets it. Type in front ignores the clip. */
   behind?: boolean
+  /** Behind a see-through shape: the colour it shows through the shape, already mixed, so the file stays flat colour. */
+  through?: string
 }
 
 /** A shape filled with a flat colour, used in place of a photo. */
@@ -75,7 +77,13 @@ export function svgDocument(text: TextPaint[], frame: Frame, background: string 
   if (flat) body += `\n  <path fill="${flat.fill}" d="${pathData(flat.loops, frame)}"/>`
   const hidden = !!typeClip && text.some((t) => t.behind)
   if (hidden) body += `\n  <clipPath id="hide"><path clip-rule="evenodd" d="${clipData(typeClip!, frame)}"/></clipPath>`
-  for (const t of text) body += `\n  <path fill="${t.fill}"${hidden && t.behind ? ' clip-path="url(#hide)"' : ''} d="${pathData(t.loops, frame)}"/>`
+  const seen = hidden && text.some((t) => t.behind && t.through)
+  if (seen) body += `\n  <clipPath id="show"><path clip-rule="evenodd" d="${clipData({ ...typeClip!, inverse: !typeClip!.inverse }, frame)}"/></clipPath>`
+  for (const t of text) {
+    const d = pathData(t.loops, frame)
+    body += `\n  <path fill="${t.fill}"${hidden && t.behind ? ' clip-path="url(#hide)"' : ''} d="${d}"/>`
+    if (seen && t.behind && t.through) body += `\n  <path fill="${t.through}" clip-path="url(#show)" d="${d}"/>`
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}
 </svg>
 `

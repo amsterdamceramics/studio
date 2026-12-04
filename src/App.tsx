@@ -371,6 +371,8 @@ export default function App() {
   const [hideType, setHideType] = useState(true)
   // With no photo, a shape is filled with a second colour instead.
   const [shapeFill, setShapeFill] = useState('#968FC1')
+  // How solid a flat-colour shape is. Below 1 the ground and any text behind show through, mixed as flat colours.
+  const [shapeOpacity, setShapeOpacity] = useState(1)
   const [blob, setBlob] = useState<BlobShape>({ seed: 1, size: 0.9 })
   const [shapeMotion, setShapeMotion] = useState<Motion | 'follow'>('follow')
   const [shapeSpeed, setShapeSpeed] = useState(1)
@@ -501,7 +503,7 @@ export default function App() {
 
   // Undo. Everything that makes up the artwork is gathered into one snapshot; a change is committed
   // to history once it has settled for a moment, so dragging a slider is one step, not hundreds.
-  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
+  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeOpacity, shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
   type Snap = typeof snap
   const sameAs = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => a[k] === b[k])
   const history = useRef<{ committed: Snap; undo: Snap[]; redo: Snap[] } | null>(null)
@@ -551,6 +553,7 @@ export default function App() {
     setWindowShape(to.windowShape)
     setHideType(to.hideType)
     setShapeFill(to.shapeFill)
+    setShapeOpacity(to.shapeOpacity ?? 1)
     setShapeMotion(to.shapeMotion)
     setShapeSpeed(to.shapeSpeed)
     setEffect(to.effect)
@@ -738,6 +741,8 @@ export default function App() {
   )
 
   /** The board without its type for a frame. `bare` gives just the photo, uncropped, for vector exports. */
+  // A see-through flat shape is drawn as the colour it makes over the ground, so prints get one flat colour, not transparency.
+  const shapeSeen = shapeOpacity < 1 ? mix(shapeFill, background, shapeOpacity) : shapeFill
   const backdropFor = useCallback(
     (o: Output, density: number, bare = false) => {
       // No photo and no shape: the board is just its ground, which needs no backdrop.
@@ -748,7 +753,7 @@ export default function App() {
       const to = RAMPS.find((r) => r.id === swapTo) ?? RAMPS[0]
       const paint = !photo
         ? (ctx: CanvasRenderingContext2D, cw: number, ch: number) => {
-            ctx.fillStyle = shapeFill
+            ctx.fillStyle = shapeSeen
             ctx.fillRect(0, 0, cw, ch)
           }
         : fx
@@ -762,19 +767,29 @@ export default function App() {
           : null
       return composeBackdrop(w * density, h * density, w, background, paint, { clip: shape ? pathData(shape, o.frame) : undefined, bare })
     },
-    [photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeFill],
+    [photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeSeen],
   )
   const backdrop = useMemo(() => (out ? backdropFor(out, 1) : null), [out, backdropFor])
   const typeHide = useMemo(() => {
     const clip = out ? typeClipFor(out) : null
     return out && clip ? clipData(clip, out.frame) : null
   }, [out, typeClipFor])
+  const typeShow = useMemo(() => {
+    const clip = out && !photo && shapeOpacity < 1 ? typeClipFor(out) : null
+    return out && clip ? clipData({ ...clip, inverse: !clip.inverse }, out.frame) : null
+  }, [out, typeClipFor, photo, shapeOpacity])
   // Inside the letters, the photo is the fill, so the type has no colour of its own.
   const lettersOnly = !!photo && crop === 'letters'
   // Where there is a shape, each text sits in front of it or behind it. Older designs had one switch for the moving window.
   const hasShape = crop === 'window' || crop === 'blob'
   const isBehind = (l: TextLayer) => hasShape && (l.behind ?? (crop === 'window' && hideType))
-  const textOf = (o: Output) => (lettersOnly ? [] : o.paints.map((p) => ({ ...p, behind: isBehind(layers.find((l) => l.id === p.id) ?? layers[0]) })))
+  const textOf = (o: Output) =>
+    lettersOnly
+      ? []
+      : o.paints.map((p) => {
+          const behind = isBehind(layers.find((l) => l.id === p.id) ?? layers[0])
+          return { ...p, behind, through: behind && !photo && shapeOpacity < 1 ? mix(shapeFill, p.fill, shapeOpacity) : undefined }
+        })
 
   // Sketches: layouts saved while exploring, kept side by side so a direction can be picked later.
   // Like templates they carry the design but not the photo; each keeps a small picture of how it looked.
@@ -900,7 +915,7 @@ export default function App() {
       const shape = cropFor(o) ?? undefined
       const hide = typeClipFor(o) ?? undefined
       // Without a photo the shape is a flat colour, which vector formats carry as a plain filled path.
-      const flat = !photo && shape && crop !== 'letters' ? { loops: shape, fill: shapeFill } : undefined
+      const flat = !photo && shape && crop !== 'letters' ? { loops: shape, fill: shapeSeen } : undefined
       const picture = kind === 'png' || !photo ? null : backdropFor(o, 2, true)
       const jpeg = picture ? await canvasBlob(picture, 'image/jpeg', 0.92) : null
       const image = jpeg && (kind === 'svg' || kind === 'copy') ? { href: await dataUrl(jpeg), clip: shape } : undefined
@@ -1235,6 +1250,9 @@ export default function App() {
               <Swatches value={shapeFill} onChange={setShapeFill} label="Shape colour" />
             </div>
           )}
+          {shapeShown && (
+            <Slider label="Shape opacity" hint="Lets the ground and any text behind the shape show through" value={shapeOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setShapeOpacity} />
+          )}
           {!lettersOnly && (
             <div className="field">
               <span className="field-label" title="Sets every text. A single text's colour is in the Text card">All text</span>
@@ -1247,7 +1265,6 @@ export default function App() {
           </label>
         </Section>
 
-        <h2 className="panel-group">Type</h2>
 
         <Section
           title="Text"
@@ -1379,10 +1396,9 @@ export default function App() {
           )}
         </Section>
 
-        <h2 className="panel-group">Shapes and photo</h2>
             {(
               <Section
-                title="Layout"
+                title="Shapes"
                 summary={LAYOUTS.find((l) => l.id === crop)?.label}
                 action={
                   <Reset
@@ -1770,6 +1786,7 @@ export default function App() {
             background={background}
             backdrop={backdrop}
             typeClip={typeHide}
+            typeShow={typeShow}
             view={view}
             boxes={out.boxes}
             selected={fixed.w ? chosen.map((l) => l.id) : []}
@@ -2042,6 +2059,12 @@ const COMBOS = [
   { id: 'black-acid', label: 'Black, acid', title: 'Black ground, clay shapes, acid type', ground: '#000000', shape: '#B4A48A', text: '#C7FF00' },
   { id: 'violet-acid', label: 'Violet, acid', title: 'Violet ground, acid shapes, black type', ground: '#968FC1', shape: '#C7FF00', text: '#000000' },
 ] as const
+
+/** `a` laid over `b` at `amount` opacity, as one flat colour. */
+function mix(a: string, b: string, amount: number) {
+  const c = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
+  return `#${[0, 1, 2].map((i) => Math.round(c(a, i) * amount + c(b, i) * (1 - amount)).toString(16).padStart(2, '0')).join('').toUpperCase()}`
+}
 
 /** The board's colours as a row of small dots, for a closed card. */
 function ColourSummary({ colours }: { colours: string[] }) {

@@ -13,7 +13,7 @@ type Box = TextBox
 
 interface Props {
   /** Each text layer's outlines and colour. */
-  paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean }[]
+  paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean; through?: string }[]
   /** False when the type is only the photo's crop and has no colour of its own. */
   textShown: boolean
   /** Every layer's outlines together, for the outline and points views. */
@@ -25,6 +25,8 @@ interface Props {
   backdrop?: HTMLCanvasElement | null
   /** Even-odd path data, in board pixels, for where the type may show. */
   typeClip?: string | null
+  /** The opposite of `typeClip`: inside the shape, where text behind a see-through shape shows mixed. */
+  typeShow?: string | null
   view: View
   /** Each layer's text box in board pixels. */
   boxes: Box[]
@@ -67,7 +69,7 @@ function snapTo(edges: number[], lines: number[], reach: number) {
 }
 
 /** The artboard: live vector paths over the photo. Selection, grid and safe area are drawn here only and never export. */
-export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, view, boxes, selected, editable, onSelect, onClear, onMove, onResize, onRotate, snaps, grid, safe }: Props) {
+export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, view, boxes, selected, editable, onSelect, onClear, onMove, onResize, onRotate, snaps, grid, safe }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
@@ -96,7 +98,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
   // Overlay marks are sized in screen pixels, whatever the zoom.
   const px = 1 / zoom
 
-  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, behind: p.behind, d: pathData(p.loops, frame) })), [paints, frame])
+  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, behind: p.behind, through: p.through, d: pathData(p.loops, frame) })), [paints, frame])
   const all = useMemo(() => (view.outline || view.points ? pathData(loops, frame) : ''), [loops, frame, view.outline, view.points])
   const ghost = useMemo(() => (view.ghost ? pathData(source, frame) : ''), [source, frame, view.ghost])
 
@@ -255,10 +257,21 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
               <path d={typeClip} clipRule="evenodd" />
             </clipPath>
           )}
+          {typeShow && (
+            <clipPath id="type-show">
+              <path d={typeShow} clipRule="evenodd" />
+            </clipPath>
+          )}
           {view.outline || view.points ? (
             <path d={all} fill="none" stroke={ink} strokeWidth={px} />
           ) : (
-            textShown && ds.map((p) => <path key={p.id} clipPath={typeClip && p.behind ? 'url(#type-hide)' : undefined} d={p.d} fill={p.fill} fillRule="nonzero" />)
+            textShown &&
+            ds.map((p) => (
+              <g key={p.id}>
+                <path clipPath={typeClip && p.behind ? 'url(#type-hide)' : undefined} d={p.d} fill={p.fill} fillRule="nonzero" />
+                {typeShow && p.behind && p.through && <path clipPath="url(#type-show)" d={p.d} fill={p.through} fillRule="nonzero" />}
+              </g>
+            ))
           )}
           {marks && (
             <>
