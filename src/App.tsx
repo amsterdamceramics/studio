@@ -37,6 +37,7 @@ import {
   autoClayCut,
   type PhotoEffect,
   type TypeClip,
+  type FlatShape,
   type WindowShape,
   type WindowStyle,
   type Placement,
@@ -395,6 +396,8 @@ export default function App() {
   const [shapeFill, setShapeFill] = useState('#968FC1')
   // How solid a flat-colour shape is. Below 1 the ground and any text behind show through, mixed as flat colours.
   const [shapeOpacity, setShapeOpacity] = useState(1)
+  // Edge glow, 0..1: the shape's colour is solid at its outline and fades to clear inward. 0 is a flat fill.
+  const [shapeGlow, setShapeGlow] = useState(0)
   const [photoOpacity, setPhotoOpacity] = useState(1)
   const [blob, setBlob] = useState<BlobShape>({ seed: 1, size: 0.9 })
   const [shapeMotion, setShapeMotion] = useState<Motion | 'follow'>('follow')
@@ -526,7 +529,7 @@ export default function App() {
 
   // Undo. Everything that makes up the artwork is gathered into one snapshot; a change is committed
   // to history once it has settled for a moment, so dragging a slider is one step, not hundreds.
-  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeOpacity: solid(shapeOpacity), photoOpacity: solid(photoOpacity), shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
+  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeOpacity: solid(shapeOpacity), shapeGlow: shapeGlow || undefined, photoOpacity: solid(photoOpacity), shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
   type Snap = typeof snap
   const sameAs = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => a[k] === b[k])
   const history = useRef<{ committed: Snap; undo: Snap[]; redo: Snap[] } | null>(null)
@@ -577,6 +580,7 @@ export default function App() {
     setHideType(to.hideType)
     setShapeFill(to.shapeFill)
     setShapeOpacity(to.shapeOpacity ?? 1)
+    setShapeGlow(to.shapeGlow ?? 0)
     setPhotoOpacity(to.photoOpacity ?? 1)
     setShapeMotion(to.shapeMotion)
     setShapeSpeed(to.shapeSpeed)
@@ -604,7 +608,7 @@ export default function App() {
   }
   const useSaved = (t: SavedTemplate<Design>) => {
     // Older files may miss settings added since; those keep what is on the board now.
-    apply({ ...snap, shapeOpacity: undefined, photoOpacity: undefined, ...t.design, photo, trim })
+    apply({ ...snap, shapeOpacity: undefined, shapeGlow: undefined, photoOpacity: undefined, ...t.design, photo, trim })
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && t.design.type?.board === 'story' }))
   }
@@ -770,6 +774,15 @@ export default function App() {
   /** The board without its type for a frame. `bare` gives just the photo, uncropped, for vector exports. */
   // A see-through flat shape is drawn as the colour it makes over the ground, so prints get one flat colour, not transparency.
   const shapeSeen = shapeOpacity < 1 ? mix(shapeFill, background, shapeOpacity) : shapeFill
+  // A glowing shape is not part of the backdrop: it is drawn over the text behind it, as vector strokes.
+  const glowing = !photo && (crop === 'blob' || crop === 'window') && shapeGlow > 0
+  const glowFor = useCallback(
+    (o: Output): FlatShape | null => {
+      const loops = glowing ? cropFor(o) : null
+      return loops ? { loops, fill: shapeFill, glow: shapeGlow * 0.25 * o.frame.w, opacity: shapeOpacity } : null
+    },
+    [glowing, cropFor, shapeFill, shapeGlow, shapeOpacity],
+  )
   const backdropFor = useCallback(
     (o: Output, density: number, bare = false) => {
       // No photo and no shape: the board is just its ground, which needs no backdrop.
@@ -778,7 +791,9 @@ export default function App() {
       const h = Math.round(o.frame.h * o.frame.scale)
       const shape = bare ? null : cropFor(o)
       const to = RAMPS.find((r) => r.id === swapTo) ?? RAMPS[0]
-      const paint = !photo
+      const paint = glowing
+        ? null
+        : !photo
         ? (ctx: CanvasRenderingContext2D, cw: number, ch: number) => {
             ctx.fillStyle = shapeSeen
             ctx.fillRect(0, 0, cw, ch)
@@ -794,7 +809,7 @@ export default function App() {
           : null
       return composeBackdrop(w * density, h * density, w, background, paint, { clip: shape ? pathData(shape, o.frame) : undefined, bare, opacity: photo ? photoOpacity : 1 })
     },
-    [photoOpacity, photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeSeen],
+    [glowing, photoOpacity, photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeSeen],
   )
   const backdrop = useMemo(() => (out ? backdropFor(out, 1) : null), [out, backdropFor])
   const typeHide = useMemo(() => {
@@ -823,6 +838,8 @@ export default function App() {
           // Seen through the shape, a faded text is first mixed with the ground, then the shape goes over it.
           const inside = hasShape && !photo ? layers.find((l) => l.id === p.id)?.inside : undefined
           // A colour inside the shape wins over arrange: outside the shape the text keeps its colour, inside it turns.
+          // Under a glow nothing is hidden or recoloured: the shape is clear in the middle and the glow lies over the text.
+          if (glowing) return { ...p, behind: false, under: behind || !!inside, opacity: opacity < 1 ? opacity : undefined }
           if (inside) return { ...p, behind: true, through: inside, opacity: opacity < 1 ? opacity : undefined }
           const through = behind && !photo && shapeOpacity < 1 ? mix(shapeFill, opacity < 1 ? mix(p.fill, background, opacity) : p.fill, shapeOpacity) : undefined
           return { ...p, behind, through, opacity: opacity < 1 ? opacity : undefined }
@@ -842,7 +859,7 @@ export default function App() {
     const full = document.createElement('canvas')
     full.width = w
     full.height = h
-    drawToCanvas(full.getContext('2d')!, textOf(o), o.frame, background, backdrop, typeClipFor(o))
+    drawToCanvas(full.getContext('2d')!, textOf(o), o.frame, background, backdrop, typeClipFor(o), glowFor(o))
     const k = 480 / Math.max(w, h)
     const small = document.createElement('canvas')
     small.width = Math.round(w * k)
@@ -896,7 +913,7 @@ export default function App() {
       photo?.video?.pause()
       if (next?.video) setPlaying(true)
     }
-    apply({ ...snap, shapeOpacity: undefined, photoOpacity: undefined, ...x.design, photo: next, trim: nextTrim })
+    apply({ ...snap, shapeOpacity: undefined, shapeGlow: undefined, photoOpacity: undefined, ...x.design, photo: next, trim: nextTrim })
     setOpenedWith(mediaKey(next?.file))
     setSelection([])
     setGuides((g) => ({ ...g, safe: g.safe && x.design.type?.board === 'story' }))
@@ -992,7 +1009,7 @@ export default function App() {
       const shape = cropFor(o) ?? undefined
       const hide = typeClipFor(o) ?? undefined
       // Without a photo the shape is a flat colour, which vector formats carry as a plain filled path.
-      const flat = !photo && shape && crop !== 'letters' ? { loops: shape, fill: shapeSeen } : undefined
+      const flat = glowFor(o) ?? (!photo && shape && crop !== 'letters' ? { loops: shape, fill: shapeSeen } : undefined)
       const picture = kind === 'png' || !photo ? null : backdropFor(o, 2, true)
       const jpeg = picture ? await canvasBlob(picture, 'image/jpeg', 0.92) : null
       const image = jpeg && (kind === 'svg' || kind === 'copy') ? { href: await dataUrl(jpeg), clip: shape, opacity: photoOpacity } : undefined
@@ -1001,7 +1018,7 @@ export default function App() {
         const page = jpeg && picture ? { jpeg: new Uint8Array(await jpeg.arrayBuffer()), width: picture.width, height: picture.height, clip: shape, opacity: photoOpacity } : undefined
         download(`${name}.pdf`, pdfBlob(textOf(o), o.frame, bg, page, hide, flat))
       }
-      if (kind === 'png') download(`${name}.png`, await pngBlob(textOf(o), o.frame, bg, 2, backdropFor(o, 2), hide))
+      if (kind === 'png') download(`${name}.png`, await pngBlob(textOf(o), o.frame, bg, 2, backdropFor(o, 2), hide, glowFor(o)))
       if (kind === 'copy') {
         await navigator.clipboard.writeText(svgDocument(textOf(o), o.frame, bg, image, hide, flat))
         flash('SVG copied')
@@ -1075,12 +1092,12 @@ export default function App() {
       }
       // The last frame sits just short of the seam, so the file itself also repeats cleanly.
       const o = render(ts, type, layers, grid, params, motion, p, rest, typeCycles)
-      drawToCanvas(ctx, textOf(o), o.frame, background, backdropFor(o, density), typeClipFor(o))
+      drawToCanvas(ctx, textOf(o), o.frame, background, backdropFor(o, density), typeClipFor(o), glowFor(o))
       setOut(o)
       if (t < count) requestAnimationFrame(step)
       else rec.stop()
     }
-    drawToCanvas(ctx, textOf(first), first.frame, background, backdropFor(first, density), typeClipFor(first))
+    drawToCanvas(ctx, textOf(first), first.frame, background, backdropFor(first, density), typeClipFor(first), glowFor(first))
     rec.start()
     requestAnimationFrame(step)
   }
@@ -1119,7 +1136,7 @@ export default function App() {
           const p = ((i / fps) / seconds) % 1
           if (video) await seek(video, trim.start + p * clip)
           const o = render(ts, type, layers, grid, params, motion, p, rest, typeCycles)
-          drawToCanvas(ctx, textOf(o), o.frame, background, backdropFor(o, density), typeClipFor(o))
+          drawToCanvas(ctx, textOf(o), o.frame, background, backdropFor(o, density), typeClipFor(o), glowFor(o))
           // The board follows along every few frames, without slowing the render down.
           if (i % 6 === 0) setOut(o)
         },
@@ -1367,6 +1384,7 @@ export default function App() {
               <Swatches value={shapeFill} onChange={setShapeFill} label="Shape colour" />
             </div>
           )}
+          {shapeShown && <Slider label="Edge glow" hint="The shape's colour fades from its outline to clear inside, over any text behind it" value={shapeGlow} min={0} max={1} step={0.05} reset={0} format={(v) => (v ? `${Math.round(v * 100)}%` : 'Off')} onChange={setShapeGlow} />}
           {shapeShown && <Slider label="Shape opacity" hint="Lets the ground and any text behind the shape show through" value={shapeOpacity} min={0.1} max={1} step={0.05} reset={1} format={(v) => `${Math.round(v * 100)}%`} onChange={setShapeOpacity} />}
           {!lettersOnly && (
             <div className="field">
@@ -1485,7 +1503,7 @@ export default function App() {
             <span className="field-label">Colour</span>
             <Swatches value={layer.fill} onChange={(v) => setL('fill', v)} label="Type colour" />
           </div>
-          {hasShape && !photo && (
+          {hasShape && !photo && !glowing && (
             <div className="field">
               <span className="field-label with-action" title="The colour the text turns where the shape covers it">
                 Inside shape
@@ -1899,6 +1917,7 @@ export default function App() {
             backdrop={backdrop}
             typeClip={typeHide}
             typeShow={typeShow}
+            glow={out && glowFor(out)}
             view={view}
             boxes={out.boxes}
             selected={fixed.w ? chosen.map((l) => l.id) : []}

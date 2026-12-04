@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { pathData, type BezierLoop, type Frame } from '../engine'
+import { glowRings, pathData, type BezierLoop, type FlatShape, type Frame } from '../engine'
 import { outer, type TextBox } from './box'
 
 export interface View {
@@ -14,7 +14,7 @@ export type Picked = 'shape' | 'image' | 'ground' | null
 
 interface Props {
   /** Each text layer's outlines and colour. */
-  paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean; through?: string; opacity?: number }[]
+  paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean; through?: string; opacity?: number; under?: boolean }[]
   /** False when the type is only the photo's crop and has no colour of its own. */
   textShown: boolean
   /** Every layer's outlines together, for the outline and points views. */
@@ -28,6 +28,8 @@ interface Props {
   typeClip?: string | null
   /** The opposite of `typeClip`: inside the shape, where text behind a see-through shape shows mixed. */
   typeShow?: string | null
+  /** A glowing shape, drawn over the texts marked `under` and under the rest. */
+  glow?: FlatShape | null
   view: View
   /** Each layer's text box in board pixels. */
   boxes: Box[]
@@ -78,7 +80,7 @@ function snapTo(edges: number[], lines: number[], reach: number) {
 }
 
 /** The artboard: live vector paths over the photo. Selection, grid and safe area are drawn here only and never export. */
-export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, view, boxes, selected, editable, onSelect, onClear, onMove, shape, hasPhoto, picked, onPick, onResize, onRotate, snaps, grid, safe }: Props) {
+export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, glow, view, boxes, selected, editable, onSelect, onClear, onMove, shape, hasPhoto, picked, onPick, onResize, onRotate, snaps, grid, safe }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
@@ -107,8 +109,15 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
   // Overlay marks are sized in screen pixels, whatever the zoom.
   const px = 1 / zoom
 
-  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, behind: p.behind, through: p.through, opacity: p.opacity, d: pathData(p.loops, frame) })), [paints, frame])
+  const ds = useMemo(() => paints.map((p) => ({ id: p.id, fill: p.fill, behind: p.behind, through: p.through, opacity: p.opacity, under: p.under, d: pathData(p.loops, frame) })), [paints, frame])
   // What sits under a point: the shape (or the photo cropped to it), else the full-board photo, else the ground.
+  const glowPaint = useMemo(() => (glow?.glow ? { d: pathData(glow.loops, frame), fill: glow.fill, rings: glowRings(glow.glow * frame.scale, glow.opacity) } : null), [glow, frame])
+  const text = (p: (typeof ds)[number]) => (
+    <g key={p.id}>
+      <path clipPath={typeClip && p.behind ? 'url(#type-hide)' : undefined} d={p.d} fill={p.fill} fillOpacity={p.opacity} fillRule="nonzero" />
+      {typeShow && p.behind && p.through && <path clipPath="url(#type-show)" d={p.d} fill={p.through} fillRule="nonzero" />}
+    </g>
+  )
   const shapePath = useMemo(() => (shape ? new Path2D(shape) : null), [shape])
   const layerAt = (p: { x: number; y: number }): Exclude<Picked, null> => {
     if (shapePath && document.createElement('canvas').getContext('2d')!.isPointInPath(shapePath, p.x, p.y, 'evenodd')) return hasPhoto ? 'image' : 'shape'
@@ -280,13 +289,25 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
           {view.outline || view.points ? (
             <path d={all} fill="none" stroke={ink} strokeWidth={px} />
           ) : (
-            textShown &&
-            ds.map((p) => (
-              <g key={p.id}>
-                <path clipPath={typeClip && p.behind ? 'url(#type-hide)' : undefined} d={p.d} fill={p.fill} fillOpacity={p.opacity} fillRule="nonzero" />
-                {typeShow && p.behind && p.through && <path clipPath="url(#type-show)" d={p.d} fill={p.through} fillRule="nonzero" />}
-              </g>
-            ))
+            <>
+              {textShown && ds.filter((p) => glowPaint && p.under).map(text)}
+              {glowPaint && (
+                <>
+                  <defs>
+                    <path id="glow-edge" d={glowPaint.d} />
+                    <clipPath id="glow-inside">
+                      <use href="#glow-edge" />
+                    </clipPath>
+                  </defs>
+                  <g clipPath="url(#glow-inside)" fill="none" stroke={glowPaint.fill} strokeLinejoin="round">
+                    {glowPaint.rings.map((r, i) => (
+                      <use key={i} href="#glow-edge" strokeWidth={r.width} strokeOpacity={r.alpha} />
+                    ))}
+                  </g>
+                </>
+              )}
+              {textShown && ds.filter((p) => !(glowPaint && p.under)).map(text)}
+            </>
           )}
           {marks && (
             <>

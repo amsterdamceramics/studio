@@ -50,12 +50,27 @@ export interface TextPaint {
   through?: string
   /** 0..1, unset is solid. */
   opacity?: number
+  /** Drawn before a glowing shape, so the glow lies over it. */
+  under?: boolean
 }
 
 /** A shape filled with a flat colour, used in place of a photo. */
 export interface FlatShape {
   loops: BezierLoop[]
   fill: string
+  /** Edge glow: the colour is solid at the outline and fades to clear this far inside it, in engine units. Unset is a flat fill. */
+  glow?: number
+  /** 0..1, how solid the glow is at the outline. */
+  opacity?: number
+}
+
+/**
+ * A glow is many strokes of the outline, clipped to the shape, each wider and fainter than the last.
+ * Stacked, they are nearly solid at the edge and fade inward, in plain vector paint every format can hold.
+ */
+export function glowRings(glow: number, opacity = 1, count = 40) {
+  const alpha = 1 - Math.pow(1 - 0.98 * opacity, 1 / count)
+  return Array.from({ length: count }, (_, i) => ({ width: (2 * glow * (i + 1)) / count, alpha: +alpha.toFixed(4) }))
 }
 
 export interface SvgImage {
@@ -79,17 +94,26 @@ export function svgDocument(text: TextPaint[], frame: Frame, background: string 
     const clip = image.clip ? `\n  <clipPath id="crop"><path d="${pathData(image.clip, frame)}"/></clipPath>` : ''
     body += `${clip}\n  <image width="${w}" height="${h}" preserveAspectRatio="none"${image.clip ? ' clip-path="url(#crop)"' : ''}${faded ? ` opacity="${image.opacity}"` : ''} href="${image.href}"/>`
   }
-  if (flat) body += `\n  <path fill="${flat.fill}" d="${pathData(flat.loops, frame)}"/>`
+  const glowing = !!flat?.glow
+  if (flat && !glowing) body += `\n  <path fill="${flat.fill}" d="${pathData(flat.loops, frame)}"/>`
   const hidden = !!typeClip && text.some((t) => t.behind)
   if (hidden) body += `\n  <clipPath id="hide"><path clip-rule="evenodd" d="${clipData(typeClip!, frame)}"/></clipPath>`
   const seen = hidden && text.some((t) => t.behind && t.through)
   if (seen) body += `\n  <clipPath id="show"><path clip-rule="evenodd" d="${clipData({ ...typeClip!, inverse: !typeClip!.inverse }, frame)}"/></clipPath>`
-  for (const t of text) {
+  const paint = (t: TextPaint) => {
     const d = pathData(t.loops, frame)
     const alpha = (t.opacity ?? 1) < 1 ? ` fill-opacity="${t.opacity}"` : ''
     body += `\n  <path fill="${t.fill}"${alpha}${hidden && t.behind ? ' clip-path="url(#hide)"' : ''} d="${d}"/>`
     if (seen && t.behind && t.through) body += `\n  <path fill="${t.through}" clip-path="url(#show)" d="${d}"/>`
   }
+  if (glowing) {
+    text.filter((t) => t.under).forEach(paint)
+    body += `\n  <defs><path id="edge" d="${pathData(flat!.loops, frame)}"/><clipPath id="inside"><use href="#edge"/></clipPath></defs>`
+    body += `\n  <g clip-path="url(#inside)" fill="none" stroke="${flat!.fill}" stroke-linejoin="round">`
+    for (const r of glowRings(flat!.glow! * frame.scale, flat!.opacity)) body += `\n    <use href="#edge" stroke-width="${f(r.width)}" stroke-opacity="${r.alpha}"/>`
+    body += `\n  </g>`
+    text.filter((t) => !t.under).forEach(paint)
+  } else text.forEach(paint)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}
 </svg>
 `

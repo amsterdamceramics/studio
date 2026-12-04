@@ -1,4 +1,4 @@
-import { clipData, pathData, svgDocument, type FlatShape, type Frame, type SvgImage, type TextPaint, type TypeClip } from './svg'
+import { clipData, glowRings, pathData, svgDocument, type FlatShape, type Frame, type SvgImage, type TextPaint, type TypeClip } from './svg'
 import type { BezierLoop } from './types'
 
 export function download(name: string, blob: Blob) {
@@ -21,6 +21,7 @@ export function drawToCanvas(
   bg: string | null,
   backdrop?: HTMLCanvasElement | null,
   typeClip?: TypeClip | null,
+  glow?: FlatShape | null,
 ) {
   const w = frame.w * frame.scale
   const h = frame.h * frame.scale
@@ -32,10 +33,10 @@ export function drawToCanvas(
   } else {
     ctx.clearRect(0, 0, w, h)
   }
-  if (!text.length) return
+  if (!text.length && !glow?.glow) return
   const hide = typeClip ? new Path2D(clipData(typeClip, frame)) : null
   const show = typeClip ? new Path2D(clipData({ ...typeClip, inverse: !typeClip.inverse }, frame)) : null
-  for (const t of text) {
+  const paint = (t: TextPaint) => {
     const d = new Path2D(pathData(t.loops, frame))
     ctx.save()
     if (hide && t.behind) ctx.clip(hide, 'evenodd')
@@ -51,6 +52,25 @@ export function drawToCanvas(
       ctx.restore()
     }
   }
+  if (!glow?.glow) return text.forEach(paint)
+  text.filter((t) => t.under).forEach(paint)
+  drawGlow(ctx, glow, frame)
+  text.filter((t) => !t.under).forEach(paint)
+}
+
+/** A glowing shape onto a canvas, in output pixels. */
+export function drawGlow(ctx: CanvasRenderingContext2D, glow: FlatShape, frame: Frame) {
+  const edge = new Path2D(pathData(glow.loops, frame))
+  ctx.save()
+  ctx.clip(edge)
+  ctx.strokeStyle = glow.fill
+  ctx.lineJoin = 'round'
+  for (const r of glowRings((glow.glow ?? 0) * frame.scale, glow.opacity)) {
+    ctx.globalAlpha = r.alpha
+    ctx.lineWidth = r.width
+    ctx.stroke(edge)
+  }
+  ctx.restore()
 }
 
 export function pngBlob(
@@ -60,13 +80,14 @@ export function pngBlob(
   density = 2,
   backdrop?: HTMLCanvasElement | null,
   typeClip?: TypeClip | null,
+  glow?: FlatShape | null,
 ): Promise<Blob> {
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(frame.w * frame.scale * density)
   canvas.height = Math.ceil(frame.h * frame.scale * density)
   const ctx = canvas.getContext('2d')!
   ctx.scale(density, density)
-  drawToCanvas(ctx, text, frame, bg, backdrop, typeClip)
+  drawToCanvas(ctx, text, frame, bg, backdrop, typeClip, glow)
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG encode failed'))), 'image/png'))
 }
 
@@ -116,17 +137,26 @@ export function pdfBlob(text: TextPaint[], frame: Frame, bg: string | null, imag
   const faded = !!image && (image.opacity ?? 1) < 1
   if (bg && !(image && !image.clip && !faded)) c += `${rgb(bg)} rg\n0 0 ${n(w)} ${n(h)} re\nf\n`
   if (image) c += `q\n${gs(image.opacity)}${image.clip ? `${path(image.clip)}W n\n` : ''}${n(w)} 0 0 ${n(h)} 0 0 cm\n/Im0 Do\nQ\n`
-  if (flat) c += `${rgb(flat.fill)} rg\n${path(flat.loops)}f\n`
+  const glowing = !!flat?.glow
+  if (flat && !glowing) c += `${rgb(flat.fill)} rg\n${path(flat.loops)}f\n`
   // Even-odd clip: for an inverse clip the board rectangle goes in first, so the outlines become holes.
   const clipOf = (inverse: boolean) => (typeClip ? `${inverse ? `0 0 ${n(w)} ${n(h)} re\n` : ''}${path(typeClip.loops)}W* n\n` : '')
   const hide = clipOf(!!typeClip?.inverse)
   const show = clipOf(!typeClip?.inverse)
-  for (const t of text) {
-    const paint = `${rgb(t.fill)} rg\n${path(t.loops)}f\n`
+  const paint = (t: TextPaint) => {
+    const fill = `${rgb(t.fill)} rg\n${path(t.loops)}f\n`
     const a = gs(t.opacity)
-    c += hide && t.behind ? `q\n${hide}${a}${paint}Q\n` : a ? `q\n${a}${paint}Q\n` : paint
+    c += hide && t.behind ? `q\n${hide}${a}${fill}Q\n` : a ? `q\n${a}${fill}Q\n` : fill
     if (hide && t.behind && t.through) c += `q\n${show}${rgb(t.through)} rg\n${path(t.loops)}f\nQ\n`
   }
+  if (glowing) {
+    text.filter((t) => t.under).forEach(paint)
+    const edge = path(flat!.loops)
+    c += `q\n${edge}W n\n${rgb(flat!.fill)} RG\n1 j\n`
+    for (const r of glowRings(flat!.glow! * frame.scale, flat!.opacity)) c += `${gs(r.alpha)}${n(r.width)} w\n${edge}S\n`
+    c += 'Q\n'
+    text.filter((t) => !t.under).forEach(paint)
+  } else text.forEach(paint)
 
   const enc = new TextEncoder()
   const parts: Uint8Array[] = []
