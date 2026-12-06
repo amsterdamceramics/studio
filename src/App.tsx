@@ -520,6 +520,8 @@ export default function App() {
   const [shapeGlow, setShapeGlow] = useState(0)
   // More shapes: flat colours under the main shape, each with its own form.
   const [extras, setExtras] = useState<ExtraShape[]>([])
+  /** A finished layout from Figma (SVG or PNG) laid over everything, with holes where the moving shapes show. A path under the site, or a data URL. */
+  const [overlay, setOverlay] = useState<{ src: string; name: string } | null>(null)
   const [photoOpacity, setPhotoOpacity] = useState(1)
   const [blob, setBlob] = useState<BlobShape>({ seed: 1, size: 0.9 })
   const [shapeMotion, setShapeMotion] = useState<Motion | 'follow'>('follow')
@@ -554,14 +556,16 @@ export default function App() {
   const liveEffect: PhotoEffect = crop === 'full' && look === 'map' ? effect : 'off'
   const fxOn = !!photo && !!fx && liveEffect !== 'off'
   const clip = photo?.video ? Math.max(0.5, trim.end - trim.start) : 0
-  const moving = motion !== 'off' || shapeMove !== 'off' || fxOn || crop === 'window' || clip > 0
+  // An added drifting shape (not a clay shape) moves on its own, even when the main shape does not.
+  const drifting = extras.some((e) => !e.blob)
+  const moving = motion !== 'off' || shapeMove !== 'off' || fxOn || crop === 'window' || drifting || clip > 0
   const rest = restOf(motion)
   const shapeRest = restOf(shapeMove)
   const animating = moving && playing && !recording
   // Any speed, and the loop still closes. With still type the loop is simply one shape cycle long.
   // With moving type both have to land on a whole number of cycles, so the loop is stretched to the
   // shortest few type cycles in which the shape can do that, and the shape takes the nearest speed.
-  const windowOn = crop === 'window'
+  const windowOn = crop === 'window' || drifting
   const WINDOW_SECONDS = 8
   const shapeOn = shapeMove !== 'off' || windowOn
   const base = motion !== 'off' ? (MOTIONS.find((m) => m.id === motion)?.seconds ?? 5) : windowOn ? WINDOW_SECONDS : (MOTIONS.find((m) => m.id === shapeMove)?.seconds ?? 5)
@@ -651,7 +655,7 @@ export default function App() {
 
   // Undo. Everything that makes up the artwork is gathered into one snapshot; a change is committed
   // to history once it has settled for a moment, so dragging a slider is one step, not hundreds.
-  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeOpacity: solid(shapeOpacity), shapeGlow: shapeGlow || undefined, extras: extras.length ? extras : undefined, photoOpacity: solid(photoOpacity), shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
+  const snap = { type, layers, grid, params, background, transparent, motion: motionSet, typeSpeed, restBy, photo, trim, gmap, look, cut, place, crop, blob, windowShape, hideType, shapeFill, shapeOpacity: solid(shapeOpacity), shapeGlow: shapeGlow || undefined, extras: extras.length ? extras : undefined, overlay: overlay ?? undefined, photoOpacity: solid(photoOpacity), shapeMotion, shapeSpeed, effect, fxTune, fxSeed, swapTo }
   type Snap = typeof snap
   const sameAs = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => a[k] === b[k])
   const history = useRef<{ committed: Snap; undo: Snap[]; redo: Snap[] } | null>(null)
@@ -704,6 +708,7 @@ export default function App() {
     setShapeOpacity(to.shapeOpacity ?? 1)
     setShapeGlow(to.shapeGlow ?? 0)
     setExtras(to.extras ?? [])
+    setOverlay(to.overlay ?? null)
     setPhotoOpacity(to.photoOpacity ?? 1)
     setShapeMotion(to.shapeMotion)
     setShapeSpeed(to.shapeSpeed)
@@ -959,6 +964,19 @@ export default function App() {
     [underFor, extras.length, glowing, photoOpacity, photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeSeen],
   )
   const backdrop = useMemo(() => (out ? backdropFor(out, 1) : null), [out, backdropFor])
+  const overlaySrc = overlay ? (/^(data:|https?:)/.test(overlay.src) ? overlay.src : `${import.meta.env.BASE_URL}${overlay.src}`) : null
+  const [overlayImg, setOverlayImg] = useState<HTMLImageElement | null>(null)
+  useEffect(() => {
+    setOverlayImg(null)
+    if (!overlaySrc) return
+    const img = new Image()
+    img.onload = () => setOverlayImg(img)
+    img.src = overlaySrc
+  }, [overlaySrc])
+  /** The top layer goes over each exported frame, stretched to the board. */
+  const drawOverlay = (ctx: CanvasRenderingContext2D) => {
+    if (overlayImg) ctx.drawImage(overlayImg, 0, 0, ctx.canvas.width, ctx.canvas.height)
+  }
   const typeHide = useMemo(() => {
     const clip = out ? typeClipFor(out) : null
     return out && clip ? clipData(clip, out.frame) : null
@@ -1203,14 +1221,35 @@ export default function App() {
       const picture = kind === 'png' || !photo ? null : backdropFor(o, 2, true)
       const jpeg = picture ? await canvasBlob(picture, 'image/jpeg', 0.92) : null
       const image = jpeg && (kind === 'svg' || kind === 'copy') ? { href: await dataUrl(jpeg), clip: shape, opacity: photoOpacity } : undefined
-      if (kind === 'svg') download(`${name}.svg`, svgBlob(textOf(o), o.frame, bg, image, hide, flat, underFor(o)))
+      // The top layer goes into vector files as an embedded picture over everything.
+      const top = async (doc: string) => {
+        if (!overlaySrc) return doc
+        const href = overlaySrc.startsWith('data:') ? overlaySrc : await dataUrl(await (await fetch(overlaySrc)).blob())
+        const w = Math.round(o.frame.w * o.frame.scale)
+        const h = Math.round(o.frame.h * o.frame.scale)
+        return doc.replace(/<\/svg>\s*$/, `<image href="${href}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none"/></svg>`)
+      }
+      if (kind === 'svg') download(`${name}.svg`, overlay ? new Blob([await top(svgDocument(textOf(o), o.frame, bg, image, hide, flat, underFor(o)))], { type: 'image/svg+xml' }) : svgBlob(textOf(o), o.frame, bg, image, hide, flat, underFor(o)))
       if (kind === 'pdf') {
         const page = jpeg && picture ? { jpeg: new Uint8Array(await jpeg.arrayBuffer()), width: picture.width, height: picture.height, clip: shape, opacity: photoOpacity } : undefined
         download(`${name}.pdf`, pdfBlob(textOf(o), o.frame, bg, page, hide, flat, underFor(o)))
+        if (overlay) return flash('PDF saved without the top layer: print files come from Figma')
       }
-      if (kind === 'png') download(`${name}.png`, await pngBlob(textOf(o), o.frame, bg, 2, backdropFor(o, 2), hide, glowFor(o)))
+      if (kind === 'png') {
+        if (overlayImg) {
+          const c = document.createElement('canvas')
+          c.width = Math.ceil(o.frame.w * o.frame.scale * 2)
+          c.height = Math.ceil(o.frame.h * o.frame.scale * 2)
+          const ctx = c.getContext('2d')!
+          ctx.scale(2, 2)
+          drawToCanvas(ctx, textOf(o), o.frame, bg, backdropFor(o, 2), hide, glowFor(o))
+          ctx.setTransform(1, 0, 0, 1, 0, 0)
+          drawOverlay(ctx)
+          download(`${name}.png`, await canvasBlob(c, 'image/png'))
+        } else download(`${name}.png`, await pngBlob(textOf(o), o.frame, bg, 2, backdropFor(o, 2), hide, glowFor(o)))
+      }
       if (kind === 'copy') {
-        await navigator.clipboard.writeText(svgDocument(textOf(o), o.frame, bg, image, hide, flat, underFor(o)))
+        await navigator.clipboard.writeText(await top(svgDocument(textOf(o), o.frame, bg, image, hide, flat, underFor(o))))
         flash('SVG copied')
         return
       }
@@ -1283,11 +1322,13 @@ export default function App() {
       // The last frame sits just short of the seam, so the file itself also repeats cleanly.
       const o = render(ts, type, layers, grid, params, motion, p, rest, typeCycles)
       drawToCanvas(ctx, textOf(o), o.frame, background, backdropFor(o, density), typeClipFor(o), glowFor(o))
+      drawOverlay(ctx)
       setOut(o)
       if (t < count) requestAnimationFrame(step)
       else rec.stop()
     }
     drawToCanvas(ctx, textOf(first), first.frame, background, backdropFor(first, density), typeClipFor(first), glowFor(first))
+    drawOverlay(ctx)
     rec.start()
     requestAnimationFrame(step)
   }
@@ -1327,6 +1368,7 @@ export default function App() {
           if (video) await seek(video, trim.start + p * clip)
           const o = render(ts, type, layers, grid, params, motion, p, rest, typeCycles)
           drawToCanvas(ctx, textOf(o), o.frame, background, backdropFor(o, density), typeClipFor(o), glowFor(o))
+          drawOverlay(ctx)
           // The board follows along every few frames, without slowing the render down.
           if (i % 6 === 0) setOut(o)
         },
@@ -1570,6 +1612,31 @@ export default function App() {
           summary={fixed.w ? `${BOARDS.find((b) => b.id === type.board)?.label} · ${grid.columns} × ${grid.rows} grid` : 'Fit'}
         >
           <BoardPicker value={type.board} onChange={(v) => setT('board', v)} />
+          <div className="field" title="A finished layout from Figma, exported as SVG or PNG with the frame's fill off, laid over everything. Where it is clear, the shapes move underneath">
+            <span className="field-label">Top layer</span>
+            {overlay ? (
+              <>
+                <span className="photo-name" title={overlay.name}>{overlay.name}</span>
+                <IconButton label="Remove the top layer" onClick={() => setOverlay(null)}>
+                  <Minus />
+                </IconButton>
+              </>
+            ) : (
+              <label className="btn">
+                Place SVG or PNG
+                <input
+                  type="file"
+                  accept="image/svg+xml,image/png"
+                  hidden
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) setOverlay({ src: await dataUrl(f), name: f.name })
+                  }}
+                />
+              </label>
+            )}
+          </div>
           {fixed.w > 0 && (
             <>
               <div className="subhead">
@@ -2255,6 +2322,7 @@ export default function App() {
             frame={out.frame}
             background={background}
             backdrop={backdrop}
+            overlay={overlaySrc}
             typeClip={typeHide}
             typeShow={typeShow}
             glow={out && glowFor(out)}
@@ -2553,7 +2621,7 @@ function storeTemplates(list: SavedTemplate<unknown>[]) {
 
 /** Brand colour pairs: ground, the shape on it, and the type. Clay and acid, both ways round, come first. */
 /** Optional design fields a sketch may leave out: cleared first, so an older sketch does not keep the last one's. */
-const UNSET = { shapeOpacity: undefined, shapeGlow: undefined, extras: undefined, photoOpacity: undefined }
+const UNSET = { shapeOpacity: undefined, shapeGlow: undefined, extras: undefined, overlay: undefined, photoOpacity: undefined }
 
 const COMBOS = [
   { id: 'acid-clay', label: 'Acid, clay', title: 'Acid ground, clay shapes, black type', ground: '#C7FF00', shape: '#B4A48A', more: '#968FC1', text: '#000000' },

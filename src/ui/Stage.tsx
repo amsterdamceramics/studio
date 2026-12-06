@@ -28,6 +28,8 @@ export interface TextEdit {
 export type Picked = 'shape' | 'image' | 'ground' | `extra-${number}` | null
 
 interface Props {
+  /** A finished layout laid over everything, stretched to the board. */
+  overlay?: string | null
   /** Each text layer's outlines and colour. */
   paints: { id: number; loops: BezierLoop[]; fill: string; behind?: boolean; through?: string; opacity?: number; under?: boolean; glow?: number }[]
   /** False when the type is only the photo's crop and has no colour of its own. */
@@ -107,7 +109,7 @@ function snapTo(edges: number[], lines: number[], reach: number) {
 }
 
 /** The artboard: live vector paths over the photo. Selection, grid and safe area are drawn here only and never export. */
-export function Stage({ paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, glow, view, boxes, selected, editable, onSelect, onClear, onMove, onSelectMany, shape, extras = [], editing, onEdit, onEditText, onEditDone, hasPhoto, picked, onPick, onResize, onScale, onRotate, snaps, grid, safe }: Props) {
+export function Stage({ overlay, paints, textShown, loops, source, frame, background, backdrop, typeClip, typeShow, glow, view, boxes, selected, editable, onSelect, onClear, onMove, onSelectMany, shape, extras = [], editing, onEdit, onEditText, onEditDone, hasPhoto, picked, onPick, onResize, onScale, onRotate, snaps, grid, safe }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const svg = useRef<SVGSVGElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
@@ -395,6 +397,7 @@ export function Stage({ paints, textShown, loops, source, frame, background, bac
               {textShown && ds.filter((p) => !(glowPaint && p.under)).map(text)}
             </>
           )}
+          {overlay && <image href={overlay} x={0} y={0} width={w} height={h} preserveAspectRatio="none" pointerEvents="none" />}
           {marks && (
             <>
               <path d={marks.handles} stroke="#ff4d8d" strokeWidth={px * 0.75} fill="none" />

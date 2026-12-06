@@ -1,0 +1,418 @@
+{
+  "app": "amsterdam-ceramics-studio",
+  "version": 1,
+  "sketches": [
+    {
+      "id": "presskit-poster",
+      "name": "AC27 · Poster",
+      "design": {
+        "type": {
+          "board": "iso",
+          "padding": 0.35
+        },
+        "grid": {
+          "columns": 5,
+          "side": 80,
+          "rows": 10,
+          "top": 124,
+          "gutter": 20
+        },
+        "params": {
+          "softness": 0.5,
+          "blob": 0.25,
+          "mergeDistance": 0,
+          "mergeStrength": 0,
+          "noise": 0,
+          "counterProtection": 0,
+          "edgeSmoothness": 0.3,
+          "seed": 1
+        },
+        "background": "#B4A48A",
+        "transparent": false,
+        "motion": "off",
+        "typeSpeed": 1,
+        "restBy": {},
+        "gmap": {
+          "enabled": true,
+          "shadow": "#968FC1",
+          "highlight": "#FBFAFC",
+          "contrast": 0,
+          "brightness": 0
+        },
+        "look": "map",
+        "cut": {
+          "softness": 0.5,
+          "level": 0.5,
+          "detail": 0,
+          "light": false
+        },
+        "place": {
+          "zoom": 1,
+          "x": 0,
+          "y": 0
+        },
+        "crop": "full",
+        "blob": {
+          "seed": 8,
+          "size": 0.62,
+          "x": -0.45,
+          "y": 0.6
+        },
+        "windowShape": {
+          "style": "roam",
+          "size": 0.5,
+          "seed": 1,
+          "round": 0.5
+        },
+        "hideType": false,
+        "shapeFill": "#C7FF00",
+        "shapeMotion": "off",
+        "shapeSpeed": 1,
+        "effect": "off",
+        "fxTune": {},
+        "fxSeed": 1,
+        "swapTo": "clay",
+        "layers": [
+          {
+            "id": 1,
+            "text": "",
+            "style": "plain",
+            "fontSize": 40,
+            "align": "left",
+            "lineHeight": 1.2,
+            "fill": "#000000",
+            "x": 64,
+            "y": 64
+          }
+        ],
+        "shapeOpacity": 1,
+        "extras": [
+          {
+            "id": 1,
+            "fill": "#C7FF00",
+            "form": {
+              "style": "islands",
+              "size": 0.5,
+              "seed": 7,
+              "round": 0.6,
+              "spread": 1
+            }
+          }
+        ],
+        "overlay": {
+          "src": "overlays/ac27-poster.svg",
+          "name": "ac27-poster.svg"
+        }
+      }
+    },
+    {
+      "id": "presskit-web",
+      "name": "AC27 · Web banner 16:9",
+      "design": {
+        "type": {
+          "board": "r16x9",
+          "padding": 0.35
+        },
+        "grid": {
+          "columns": 5,
+          "side": 80,
+          "rows": 10,
+          "top": 124,
+          "gutter": 20
+        },
+        "params": {
+          "softness": 0.5,
+          "blob": 0.25,
+          "mergeDistance": 0,
+          "mergeStrength": 0,
+          "noise": 0,
+          "counterProtection": 0,
+          "edgeSmoothness": 0.3,
+          "seed": 1
+        },
+        "background": "#B4A48A",
+        "transparent": false,
+        "motion": "off",
+        "typeSpeed": 1,
+        "restBy": {},
+        "gmap": {
+          "enabled": true,
+          "shadow": "#968FC1",
+          "highlight": "#FBFAFC",
+          "contrast": 0,
+          "brightness": 0
+        },
+        "look": "map",
+        "cut": {
+          "softness": 0.5,
+          "level": 0.5,
+          "detail": 0,
+          "light": false
+        },
+        "place": {
+          "zoom": 1,
+          "x": 0,
+          "y": 0
+        },
+        "crop": "full",
+        "blob": {
+          "seed": 8,
+          "size": 0.62,
+          "x": -0.45,
+          "y": 0.6
+        },
+        "windowShape": {
+          "style": "roam",
+          "size": 0.5,
+          "seed": 1,
+          "round": 0.5
+        },
+        "hideType": false,
+        "shapeFill": "#C7FF00",
+        "shapeMotion": "off",
+        "shapeSpeed": 1,
+        "effect": "off",
+        "fxTune": {},
+        "fxSeed": 1,
+        "swapTo": "clay",
+        "layers": [
+          {
+            "id": 1,
+            "text": "",
+            "style": "plain",
+            "fontSize": 40,
+            "align": "left",
+            "lineHeight": 1.2,
+            "fill": "#000000",
+            "x": 64,
+            "y": 64
+          }
+        ],
+        "shapeOpacity": 1,
+        "extras": [
+          {
+            "id": 1,
+            "fill": "#C7FF00",
+            "form": {
+              "style": "islands",
+              "size": 0.62,
+              "seed": 7,
+              "round": 0.6,
+              "spread": 1
+            }
+          }
+        ],
+        "overlay": {
+          "src": "overlays/ac27-web.svg",
+          "name": "ac27-web.svg"
+        }
+      }
+    },
+    {
+      "id": "presskit-square",
+      "name": "AC27 · Square",
+      "design": {
+        "type": {
+          "board": "square",
+          "padding": 0.35
+        },
+        "grid": {
+          "columns": 5,
+          "side": 80,
+          "rows": 10,
+          "top": 124,
+          "gutter": 20
+        },
+        "params": {
+          "softness": 0.5,
+          "blob": 0.25,
+          "mergeDistance": 0,
+          "mergeStrength": 0,
+          "noise": 0,
+          "counterProtection": 0,
+          "edgeSmoothness": 0.3,
+          "seed": 1
+        },
+        "background": "#B4A48A",
+        "transparent": false,
+        "motion": "off",
+        "typeSpeed": 1,
+        "restBy": {},
+        "gmap": {
+          "enabled": true,
+          "shadow": "#968FC1",
+          "highlight": "#FBFAFC",
+          "contrast": 0,
+          "brightness": 0
+        },
+        "look": "map",
+        "cut": {
+          "softness": 0.5,
+          "level": 0.5,
+          "detail": 0,
+          "light": false
+        },
+        "place": {
+          "zoom": 1,
+          "x": 0,
+          "y": 0
+        },
+        "crop": "full",
+        "blob": {
+          "seed": 8,
+          "size": 0.62,
+          "x": -0.45,
+          "y": 0.6
+        },
+        "windowShape": {
+          "style": "roam",
+          "size": 0.5,
+          "seed": 1,
+          "round": 0.5
+        },
+        "hideType": false,
+        "shapeFill": "#C7FF00",
+        "shapeMotion": "off",
+        "shapeSpeed": 1,
+        "effect": "off",
+        "fxTune": {},
+        "fxSeed": 1,
+        "swapTo": "clay",
+        "layers": [
+          {
+            "id": 1,
+            "text": "",
+            "style": "plain",
+            "fontSize": 40,
+            "align": "left",
+            "lineHeight": 1.2,
+            "fill": "#000000",
+            "x": 64,
+            "y": 64
+          }
+        ],
+        "shapeOpacity": 1,
+        "extras": [
+          {
+            "id": 1,
+            "fill": "#C7FF00",
+            "form": {
+              "style": "islands",
+              "size": 0.5,
+              "seed": 7,
+              "round": 0.6,
+              "spread": 1
+            }
+          }
+        ],
+        "overlay": {
+          "src": "overlays/ac27-square.svg",
+          "name": "ac27-square.svg"
+        }
+      }
+    },
+    {
+      "id": "presskit-story",
+      "name": "AC27 · Story",
+      "design": {
+        "type": {
+          "board": "story",
+          "padding": 0.35
+        },
+        "grid": {
+          "columns": 5,
+          "side": 80,
+          "rows": 10,
+          "top": 124,
+          "gutter": 20
+        },
+        "params": {
+          "softness": 0.5,
+          "blob": 0.25,
+          "mergeDistance": 0,
+          "mergeStrength": 0,
+          "noise": 0,
+          "counterProtection": 0,
+          "edgeSmoothness": 0.3,
+          "seed": 1
+        },
+        "background": "#B4A48A",
+        "transparent": false,
+        "motion": "off",
+        "typeSpeed": 1,
+        "restBy": {},
+        "gmap": {
+          "enabled": true,
+          "shadow": "#968FC1",
+          "highlight": "#FBFAFC",
+          "contrast": 0,
+          "brightness": 0
+        },
+        "look": "map",
+        "cut": {
+          "softness": 0.5,
+          "level": 0.5,
+          "detail": 0,
+          "light": false
+        },
+        "place": {
+          "zoom": 1,
+          "x": 0,
+          "y": 0
+        },
+        "crop": "full",
+        "blob": {
+          "seed": 8,
+          "size": 0.62,
+          "x": -0.45,
+          "y": 0.6
+        },
+        "windowShape": {
+          "style": "roam",
+          "size": 0.5,
+          "seed": 1,
+          "round": 0.5
+        },
+        "hideType": false,
+        "shapeFill": "#C7FF00",
+        "shapeMotion": "off",
+        "shapeSpeed": 1,
+        "effect": "off",
+        "fxTune": {},
+        "fxSeed": 1,
+        "swapTo": "clay",
+        "layers": [
+          {
+            "id": 1,
+            "text": "",
+            "style": "plain",
+            "fontSize": 40,
+            "align": "left",
+            "lineHeight": 1.2,
+            "fill": "#000000",
+            "x": 64,
+            "y": 64
+          }
+        ],
+        "shapeOpacity": 1,
+        "extras": [
+          {
+            "id": 1,
+            "fill": "#C7FF00",
+            "form": {
+              "style": "islands",
+              "size": 0.5,
+              "seed": 7,
+              "round": 0.6,
+              "spread": 1
+            }
+          }
+        ],
+        "overlay": {
+          "src": "overlays/ac27-story.svg",
+          "name": "ac27-story.svg"
+        }
+      }
+    }
+  ]
+}
