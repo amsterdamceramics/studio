@@ -25,7 +25,7 @@ export interface TextEdit {
   extent: number
 }
 /** `extra-<id>` is one of the extra flat shapes under the main one. */
-export type Picked = 'shape' | 'image' | 'ground' | `extra-${number}` | null
+export type Picked = 'shape' | 'image' | 'ground' | 'overlay' | `extra-${number}` | null
 
 interface Props {
   /** A finished layout laid over everything, stretched to the board. */
@@ -438,7 +438,7 @@ export function Stage({ overlay, paints, textShown, loops, source, frame, backgr
             <g aria-hidden="true" pointerEvents="none">
               {pickedExtra ? (
                 <path d={pickedExtra.d} fill="none" stroke={PICK} strokeWidth={2 * px} fillRule="evenodd" />
-              ) : shape && picked !== 'ground' ? (
+              ) : shape && picked !== 'ground' && picked !== 'overlay' ? (
                 <path d={shape} fill="none" stroke={PICK} strokeWidth={2 * px} fillRule="evenodd" />
               ) : (
                 <rect x={px} y={px} width={w - 2 * px} height={h - 2 * px} fill="none" stroke={PICK} strokeWidth={2 * px} />

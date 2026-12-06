@@ -47,7 +47,7 @@ import {
 import { canEncode, encodeMp4, loopedSound } from './engine/video'
 import { COLORS, PRESETS, RAMPS } from './presets'
 import { IconButton, Panel, Reset, Section, Segmented, Slider, Toggle } from './ui/controls'
-import { SwapIcon, AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, Forward, Backward, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
+import { SwapIcon, Eye, EyeOff, AlignBottom, AlignCentre, AlignLeft, AlignMiddle, AlignRight, AlignTop, Minus, Plus, Forward, Backward, RedoIcon, SidebarLeft, SidebarRight, UndoIcon } from './ui/icons'
 import { outer, type TextBox } from './ui/box'
 import { dropMedia, getMedia, mediaKey, putMedia } from './ui/media'
 import { Stage, type Picked, type TextEdit, type View } from './ui/Stage'
@@ -238,7 +238,8 @@ const shapes = new Map<string, { loops: BezierLoop[]; nodes: number; ms: number 
  */
 function render(ts: TypeSetter, type: Type, layers: TextLayer[], grid: Grid, params: OrganicParams, motion: Motion, phase: number, rest: number, cycles = 1): Output {
   const board = BOARDS.find((b) => b.id === type.board)!
-  const shown = board.w ? layers : layers.slice(0, 1)
+  // Fit hugs a text, so with every text deleted it falls back to the first one a new board starts with.
+  const shown = board.w ? layers : layers.length ? layers.slice(0, 1) : [FIRST_LAYER]
   const fr = frameAt(motion, (phase * cycles) % 1, params, rest)
   const set = shown.map((layer) => {
     const setting = layer.style === 'plain' ? { tracking: PLAIN_TYPE.tracking, lineHeight: layer.lineHeight } : { ...BRAND_TYPE, lineHeight: layer.clayLeading ?? BRAND_TYPE.lineHeight }
@@ -302,7 +303,7 @@ function render(ts: TypeSetter, type: Type, layers: TextLayer[], grid: Grid, par
     const o = outer(b)
     if (o.x < -1 || o.y < -1 || o.x + o.w > board.w + 1 || o.y + o.h > board.h + 1) overflow = true
   }
-  return { paints, loops: paints.flatMap((p) => p.loops), source, frame, boxes, pad: type.padding * shown[0].fontSize, nodes, ms, phase, overflow }
+  return { paints, loops: paints.flatMap((p) => p.loops), source, frame, boxes, pad: type.padding * (shown[0] ?? FIRST_LAYER).fontSize, nodes, ms, phase, overflow }
 }
 
 export default function App() {
@@ -335,12 +336,17 @@ export default function App() {
     if (kind === 'ground') return clear()
     setSelection([])
     setPicked(kind)
-    setLeftOpen(kind === 'image' ? 'Photo' : 'Shapes')
+    setLeftOpen(kind === 'image' ? 'Photo' : kind === 'overlay' ? 'Artboard' : 'Shapes')
     // An extra shape's controls are further down the Shapes card, so they are brought into view.
     if (kind.startsWith('extra-')) setTimeout(() => document.querySelector(`[data-extra="${kind}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60)
   }
   /** Deletes the picked shape: an extra one goes, the main one turns back to the plain ground. */
   const deleteShape = () => {
+    if (picked === 'overlay') {
+      setOverlay(null)
+      setPicked(null)
+      return true
+    }
     if (typeof picked === 'string' && picked.startsWith('extra-')) {
       setExtras((all) => all.filter((x) => `extra-${x.id}` !== picked))
       setPicked(null)
@@ -366,7 +372,7 @@ export default function App() {
   const hasClay = (fixed.w ? layers : layers.slice(0, 1)).some((l) => l.style === 'clay')
   // The Fit board shows only the first text, so that is the one being edited there.
   const chosen = fixed.w ? layers.filter((l) => selection.includes(l.id)) : []
-  const layer = (fixed.w && layers.find((l) => l.id === selection[selection.length - 1])) || chosen[0] || layers[0]
+  const layer = (fixed.w && layers.find((l) => l.id === selection[selection.length - 1])) || chosen[0] || layers[0] || FIRST_LAYER
   const many = chosen.length > 1
   // Nothing picked: no selection box on the board, and the panel waits for a text to be chosen.
   const none = fixed.w > 0 && chosen.length === 0
@@ -427,7 +433,7 @@ export default function App() {
   const [dropMark, setDropMark] = useState<{ id: number; after: boolean } | null>(null)
   const moveLayer = useCallback((id: number, x: number, y: number) => setLayers((all) => all.map((l) => (l.id === id ? { ...l, x, y } : l))), [])
   const addLayer = () => {
-    const id = Math.max(...layers.map((l) => l.id)) + 1
+    const id = Math.max(0, ...layers.map((l) => l.id)) + 1
     setLayers([...layers, { ...FIRST_LAYER, id, text: 'New text', style: 'plain', fontSize: 48, fill: layer.fill, x: null, y: null }])
     setSelected(id)
   }
@@ -458,21 +464,20 @@ export default function App() {
       setPicked('shape')
       return flash('Shape pasted'), true
     }
-    let id = Math.max(...layers.map((l) => l.id))
+    let id = Math.max(0, ...layers.map((l) => l.id))
     const added = c.texts.map((l) => ({ ...l, id: ++id }))
     setLayers([...layers, ...added])
     setSelection(added.map((l) => l.id))
     return flash(added.length > 1 ? `${added.length} texts pasted` : 'Text pasted'), true
   }
   const deleteLayer = () => {
-    if (layers.length < 2) return
-    // Deletes every selected text, but always leaves one.
+    // Deletes every selected text. The last one can go too, for a board of only shapes.
     const gone = (l: TextLayer) => isChosen(l.id)
     const at = layers.findIndex(gone)
     const rest = layers.filter((l) => !gone(l))
-    if (!rest.length) return
     setLayers(rest)
-    setSelected(rest[Math.max(0, at - 1)].id)
+    if (rest.length) setSelected(rest[Math.max(0, at - 1)].id)
+    else clear()
   }
   const applyTemplate = (t: (typeof TEMPLATES)[number]) => {
     setType((tp) => ({ ...tp, board: t.board }))
@@ -521,7 +526,7 @@ export default function App() {
   // More shapes: flat colours under the main shape, each with its own form.
   const [extras, setExtras] = useState<ExtraShape[]>([])
   /** A finished layout from Figma (SVG or PNG) laid over everything, with holes where the moving shapes show. A path under the site, or a data URL. */
-  const [overlay, setOverlay] = useState<{ src: string; name: string } | null>(null)
+  const [overlay, setOverlay] = useState<{ src: string; name: string; hidden?: boolean } | null>(null)
   const [photoOpacity, setPhotoOpacity] = useState(1)
   const [blob, setBlob] = useState<BlobShape>({ seed: 1, size: 0.9 })
   const [shapeMotion, setShapeMotion] = useState<Motion | 'follow'>('follow')
@@ -797,7 +802,7 @@ export default function App() {
     if (e.shiftKey && !mod && k === 's' && story) return setGuides((g) => ({ ...g, safe: !g.safe })), true
     if (mod && !e.shiftKey && k === 'a' && fixed.w) return setSelection(layers.map((l) => l.id)), true
     if ((k === 'backspace' || k === 'delete') && !mod && picked && picked !== 'ground' && picked !== 'image') return deleteShape()
-    if ((k === 'backspace' || k === 'delete') && !mod && fixed.w && !none && chosen.length < layers.length) return deleteLayer(), true
+    if ((k === 'backspace' || k === 'delete') && !mod && fixed.w && !none) return deleteLayer(), true
     if (k === 't' && !mod && !e.shiftKey && fixed.w) return addLayer(), true
     // ⌘] and ⌘[ move one step forward or back, across the shape too; with ⌥ all the way to the front or back.
     const fwd = e.code === 'BracketRight' || e.key === ']'
@@ -866,7 +871,7 @@ export default function App() {
   }, [])
 
   const name = useMemo(() => {
-    const slug = layers[0].text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
+    const slug = (layers[0]?.text ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
     return `ac-${slug || 'type'}`
   }, [layers])
 
@@ -964,7 +969,8 @@ export default function App() {
     [underFor, extras.length, glowing, photoOpacity, photo, fx, treated, gmap, look, cut, liveEffect, swapTo, fxSeed, fxCycles, tune.strength, place, background, cropFor, crop, shapeSeen],
   )
   const backdrop = useMemo(() => (out ? backdropFor(out, 1) : null), [out, backdropFor])
-  const overlaySrc = overlay ? (/^(data:|https?:)/.test(overlay.src) ? overlay.src : `${import.meta.env.BASE_URL}${overlay.src}`) : null
+  // A hidden top layer is left off the board and out of every export, as in Figma.
+  const overlaySrc = overlay && !overlay.hidden ? (/^(data:|https?:)/.test(overlay.src) ? overlay.src : `${import.meta.env.BASE_URL}${overlay.src}`) : null
   const [overlayImg, setOverlayImg] = useState<HTMLImageElement | null>(null)
   useEffect(() => {
     setOverlayImg(null)
@@ -1459,10 +1465,22 @@ export default function App() {
   )
   const shown = fixed.w ? [...layers].reverse() : layers.slice(0, 1)
   const layersCard = (
-    <Section title="Layers" shown={layersOpen} onToggle={setLayersOpen} summary={`${fixed.w ? layers.length : 1} ${fixed.w && layers.length !== 1 ? 'texts' : 'text'}${(n => (n ? `, ${n} shape${n > 1 ? 's' : ''}` : ''))((hasShape && !photo ? 1 : 0) + extras.length)}${photo ? ', photo' : ''}`}>
+    <Section title="Layers" shown={layersOpen} onToggle={setLayersOpen} summary={`${fixed.w ? layers.length : 1} ${fixed.w && layers.length !== 1 ? 'texts' : 'text'}${(n => (n ? `, ${n} shape${n > 1 ? 's' : ''}` : ''))((hasShape && !photo ? 1 : 0) + extras.length)}${photo ? ', photo' : ''}${overlay ? ', top layer' : ''}`}>
       <div className="layers" role="listbox" aria-multiselectable="true" aria-label="Layers" title="Shift or ⌘ click to select more than one text">
         {/* Grouped by kind, each group front to back. A text behind the shape says so. */}
-        <div className="layer-group">Texts</div>
+        {overlay && <div className="layer-group">Top layer</div>}
+        {overlay && (
+          <div role="option" tabIndex={0} aria-selected={picked === 'overlay'} className={`layer ${picked === 'overlay' ? 'on' : ''}${overlay.hidden ? ' off' : ''}`} title="A finished layout from Figma over everything" onClick={() => pickLayer('overlay')} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), pickLayer('overlay'))}>
+            <span className="layer-name">{overlay.name}</span>
+            <span className="layer-kind">Figma</span>
+            <span onClick={(e) => e.stopPropagation()}>
+              <IconButton label={overlay.hidden ? 'Show the top layer' : 'Hide the top layer'} onClick={() => setOverlay({ ...overlay, hidden: !overlay.hidden || undefined })}>
+                {overlay.hidden ? <EyeOff /> : <Eye />}
+              </IconButton>
+            </span>
+          </div>
+        )}
+        {layers.length > 0 && <div className="layer-group">Texts</div>}
         {[...shown.filter((l) => !isBehind(l)), ...shown.filter(isBehind)].map(textRow)}
         {((hasShape && !photo) || extras.length > 0) && <div className="layer-group">Shapes</div>}
         {hasShape && !photo && layerRow('shape', 'Shape', LAYOUTS.find((l) => l.id === crop)?.label ?? '')}
@@ -1475,9 +1493,9 @@ export default function App() {
               <Plus />
             </IconButton>
             <IconButton
-              label={picked === 'shape' || picked?.startsWith('extra-') ? 'Delete this shape (⌫)' : many ? 'Delete the selected texts (⌫)' : 'Delete this text (⌫)'}
+              label={picked === 'overlay' ? 'Delete the top layer (⌫)' : picked === 'shape' || picked?.startsWith('extra-') ? 'Delete this shape (⌫)' : many ? 'Delete the selected texts (⌫)' : 'Delete this text (⌫)'}
               onClick={() => deleteShape() || deleteLayer()}
-              disabled={picked === 'shape' || picked?.startsWith('extra-') ? false : none || !!picked || layers.length < 2 || chosen.length >= layers.length}
+              disabled={picked === 'overlay' || picked === 'shape' || picked?.startsWith('extra-') ? false : none || !!picked}
             >
               <Minus />
             </IconButton>
@@ -1717,11 +1735,11 @@ export default function App() {
 
         <Section
           title="Text"
-          summary={fixed.w ? `${layers.length} ${layers.length === 1 ? 'text' : 'texts'}` : layers[0].text.split('\n')[0]}
+          summary={fixed.w ? `${layers.length} ${layers.length === 1 ? 'text' : 'texts'}` : (layers[0] ?? FIRST_LAYER).text.split('\n')[0]}
         >
           {!fixed.w && layers.length > 1 && <p className="motion-hint">Fit shows only the first text. Pick an artboard shape to see all {layers.length}.</p>}
           {none ? (
-            <p className="motion-hint">Pick a text in Layers or on the board to edit it</p>
+            <p className="motion-hint">{layers.length ? 'Pick a text in Layers or on the board to edit it' : 'No texts on this board. Press T or + in Layers to add one'}</p>
           ) : many ? (
             <p className="motion-hint">{chosen.length} texts selected. Style, size, alignment and colour change for all of them.</p>
           ) : (

@@ -27,3 +27,6 @@ export const SidebarLeft = () => <Icon d="M2.5 3.5h11v9h-11zM6 3.5v9" />
 export const SidebarRight = () => <Icon d="M2.5 3.5h11v9h-11zM10 3.5v9" />
 /** Two arrows passing each other, for swapping two colours. */
 export const SwapIcon = () => <Icon d="M4.5 2.5v11M2.5 4.5l2-2 2 2M11.5 13.5v-11M9.5 11.5l2 2 2-2" />
+/** An open eye for a shown layer, a struck-through one for a hidden layer. */
+export const Eye = () => <Icon d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />
+export const EyeOff = () => <Icon d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM2.5 13.5l11-11" />
