@@ -21,6 +21,7 @@ out = [
     {'id': 'presskit-web', 'name': 'AC27 · Web banner 16:9', 'design': design(base, 'r16x9', 'ac27-web.svg', 0.62)},
     {'id': 'presskit-square', 'name': 'AC27 · Square', 'design': design(base, 'square', 'ac27-square.svg')},
     {'id': 'presskit-story', 'name': 'AC27 · Story', 'design': design(base, 'story', 'ac27-story.svg')},
+    {'id': 'presskit-instagram', 'name': 'AC27 · Instagram post 4:5', 'design': design(base, 'portrait', 'ac27-instagram.svg')},
 ]
 json.dump({'app': src['app'], 'version': src['version'], 'sketches': out}, open('sketches/poster-2027-presskit.json', 'w'), ensure_ascii=False, indent=2)
 src['sketches'] = [s for s in src['sketches'] if not s['id'].startswith('presskit-')] + out
