@@ -7,7 +7,8 @@ CLAY, ACID = '#B4A48A', '#C7FF00'
 
 def design(base, board, svg, amount=0.5):
     d = copy.deepcopy(base)
-    d.update({'type': {'board': board, 'padding': 0.35}, 'background': CLAY, 'crop': 'full', 'motion': 'off', 'shapeMotion': 'off', 'shapeFill': ACID, 'shapeOpacity': 1})
+    d.update({'type': {'board': board, 'padding': 0.35}, 'background': CLAY, 'crop': 'full', 'motion': 'off', 'shapeMotion': 'off', 'shapeFill': ACID})
+    d.pop('shapeOpacity', None)
     d['extras'] = [{'id': 1, 'fill': ACID, 'form': {'style': 'islands', 'size': amount, 'seed': 7, 'round': 0.6, 'spread': 1}}]
     d['overlay'] = {'src': f'overlays/{svg}', 'name': svg}
     # The type is all in the Figma layer; one empty text keeps the Studio's text list valid.

@@ -733,6 +733,9 @@ export default function App() {
     const { photo: _p, trim: _t, ...design } = snap
     return design
   }
+  // The board the app opens with, kept so a new sketch can start from it again.
+  const startDesign = useRef<Design | null>(null)
+  if (!startDesign.current) startDesign.current = designOf()
   const saveTemplate = (name: string) => {
     const label = name.trim() || `Template ${saved.length + 1}`
     setSaved([...saved, { id: `${Date.now()}`, name: label, design: designOf() }])
@@ -1087,7 +1090,8 @@ export default function App() {
   const current = sketches.find((x) => x.id === openSketch) ?? null
   // A sketch from before photos were kept is measured against the photo that was on the board when it was opened.
   const [openedWith, setOpenedWith] = useState<string | null>(null)
-  const changed = !!current && (!same(designOf(), current.design) || (current.media === undefined ? openedWith : current.media) !== mediaKey(photo?.file))
+  // Full opacity is stored as unset, so a sketch saved with 1 still counts as unchanged.
+  const changed = !!current && (!same(designOf(), { ...current.design, shapeOpacity: solid(current.design.shapeOpacity ?? 1), photoOpacity: solid(current.design.photoOpacity ?? 1) }) || (current.media === undefined ? openedWith : current.media) !== mediaKey(photo?.file))
   /** Stores the board's photo or video against a sketch, or clears it when the board has none. */
   const keepMedia = (id: string) => {
     const job = photo?.file ? putMedia(id, { file: photo.file, trim: photo.video ? trim : undefined }) : dropMedia(id)
@@ -1100,6 +1104,17 @@ export default function App() {
     keepMedia(current.id)
     setSketches((all) => all.map((x) => (x.id === current.id ? { ...x, design, thumb, media: mediaKey(photo?.file) } : x)))
     flash(`Updated ${current.name}`)
+  }
+  /** Lets go of the open sketch and starts again from the board the app opens with. Undo brings the last board back. */
+  const newSketch = () => {
+    if (changed && current && !window.confirm(`${current.name} has changes that are not saved. Start a new sketch anyway?`)) return
+    photo?.video?.pause()
+    apply({ ...snap, ...UNSET, ...startDesign.current!, photo: null })
+    setOpenedWith(null)
+    clear()
+    setOpenSketch(null)
+    setCompare(false)
+    flash('New sketch. Save it to keep it')
   }
   const showSketch = async (x: Sketch<Design>) => {
     // Each sketch brings back its own photo or video, or clears the board if it had none. Older sketches leave it alone.
@@ -2385,6 +2400,9 @@ export default function App() {
             <h2>Sketches</h2>
             {current ? (
               <>
+                <button type="button" className="btn" onClick={newSketch} title={`Start a fresh board. ${current.name} stays as it is`}>
+                  New sketch
+                </button>
                 <button type="button" className={`btn ${changed ? 'primary' : ''}`} onClick={updateSketch} disabled={!changed} title={changed ? `Write these changes into ${current.name} (⌘S)` : `${current.name} has no changes`}>
                   Update {current.name}
                 </button>
